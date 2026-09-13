@@ -2,12 +2,23 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { get } from "../api";
 import { Badge, Empty } from "../components/Bits";
+import { Th, useSort } from "../components/Sort";
 import type { Agent, AuditEntry } from "../types";
 import { errMsg, fmtTime } from "../util";
 
 const ACTIONS = ["container.read", "container.logs", "container.stats", "container.start", "container.stop", "container.restart", "container.exec", "container.remove",
   "compose.read", "compose.logs", "compose.start", "compose.stop", "compose.restart", "compose.pull", "compose.up", "compose.down",
   "image.read", "image.pull", "image.remove", "invite.claim", "grant.create", "grant.revoked", "agent.create"];
+
+const auditColumns = {
+  time: (e: AuditEntry) => new Date(e.time),
+  actor: (e: AuditEntry) => (e.actor_type === "admin" ? "管理员" : e.agent_name || e.agent_id || ""),
+  action: (e: AuditEntry) => e.action,
+  resource: (e: AuditEntry) => e.resource_label ?? "",
+  result: (e: AuditEntry) => e.result,
+  channel: (e: AuditEntry) => e.channel,
+  duration: (e: AuditEntry) => e.duration_ms,
+};
 
 export function Audit() {
   const [sp, setSp] = useSearchParams();
@@ -28,6 +39,7 @@ export function Audit() {
   useEffect(() => { get<Agent[]>("/api/admin/agents").then(setAgents).catch(() => {}); }, []);
 
   const pages = data ? Math.ceil(data.total / limit) : 0;
+  const { sorted, sort, toggle } = useSort(data?.entries ?? [], auditColumns, null, "audit");
   return (
     <>
       <div className="page-head">
@@ -42,9 +54,9 @@ export function Audit() {
       {err && <div className="err">{err}</div>}
       <div className="tbl-wrap">
         <table>
-          <thead><tr><th>时间</th><th>操作者</th><th>操作</th><th>资源</th><th>结果</th><th>通道</th><th className="num">耗时</th></tr></thead>
+          <thead><tr><Th k="time" sort={sort} onSort={toggle}>时间</Th><Th k="actor" sort={sort} onSort={toggle}>操作者</Th><Th k="action" sort={sort} onSort={toggle}>操作</Th><Th k="resource" sort={sort} onSort={toggle}>资源</Th><Th k="result" sort={sort} onSort={toggle}>结果</Th><Th k="channel" sort={sort} onSort={toggle}>通道</Th><Th k="duration" sort={sort} onSort={toggle} className="num">耗时</Th></tr></thead>
           <tbody>
-            {(data?.entries ?? []).map((e) => (
+            {sorted.map((e) => (
               <>
                 <tr key={e.id} className="row-link" onClick={() => setOpen(open === e.id ? null : e.id)}>
                   <td style={{ whiteSpace: "nowrap" }}>{fmtTime(e.time)}</td>

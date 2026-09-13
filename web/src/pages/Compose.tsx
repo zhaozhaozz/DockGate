@@ -1,13 +1,30 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { del, get, post } from "../api";
 import { AiAccessPanel } from "../components/AiAccessPanel";
 import { Badge, Empty, StatusDot, Tabs } from "../components/Bits";
 import { LogViewer } from "../components/LogViewer";
 import { Modal } from "../components/Modal";
+import { stateRank, Th, useSort } from "../components/Sort";
 import { useToast } from "../components/Toast";
 import type { ComposeProject, ProjectView, RunResult } from "../types";
 import { errMsg, fmtTime } from "../util";
+
+const projectColumns = {
+  name: (p: ProjectView) => p.name,
+  services: (p: ProjectView) => p.services.length,
+  running: (p: ProjectView) => p.running,
+  managed: (p: ProjectView) => p.managed,
+  status: (p: ProjectView) => stateRank(p.status),
+};
+
+type ServiceRow = { service: string; c: ProjectView["services"][number]["containers"][number] };
+const serviceColumns = {
+  service: (r: ServiceRow) => r.service,
+  container: (r: ServiceRow) => r.c.name,
+  image: (r: ServiceRow) => r.c.image,
+  state: (r: ServiceRow) => stateRank(r.c.state),
+};
 
 export function Compose() {
   const [items, setItems] = useState<ProjectView[] | null>(null);
@@ -15,6 +32,7 @@ export function Compose() {
   const nav = useNavigate();
   const load = useCallback(() => get<ProjectView[]>("/api/admin/compose").then(setItems).catch((e) => setErr(errMsg(e))), []);
   useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
+  const { sorted, sort, toggle } = useSort(items ?? [], projectColumns, { key: "name", dir: "asc" }, "compose");
   return (
     <>
       <div className="page-head">
@@ -24,9 +42,9 @@ export function Compose() {
       {err && <div className="err">{err}</div>}
       <div className="tbl-wrap">
         <table>
-          <thead><tr><th>项目</th><th>服务</th><th>容器</th><th>管理方式</th><th>状态</th></tr></thead>
+          <thead><tr><Th k="name" sort={sort} onSort={toggle}>项目</Th><Th k="services" sort={sort} onSort={toggle}>服务</Th><Th k="running" sort={sort} onSort={toggle} className="num">容器</Th><Th k="managed" sort={sort} onSort={toggle}>管理方式</Th><Th k="status" sort={sort} onSort={toggle}>状态</Th></tr></thead>
           <tbody>
-            {(items ?? []).map((p) => (
+            {sorted.map((p) => (
               <tr key={p.name} className="row-link" onClick={() => nav(`/compose/${p.name}`)}>
                 <td><StatusDot state={p.status} /><b>{p.name}</b></td>
                 <td>{p.services.map((s) => s.name).join(", ") || <span className="note">—</span>}</td>
@@ -56,6 +74,8 @@ export function ComposeDetail() {
   const [run, setRun] = useState<{ verb: string; res?: RunResult; err?: string } | null>(null);
   const load = useCallback(() => get<ProjectView>(`/api/admin/compose/${name}`).then((d) => { setP(d); setErr(""); }).catch((e) => setErr(errMsg(e))), [name]);
   useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
+  const rows = useMemo<ServiceRow[]>(() => (p?.services ?? []).flatMap((s) => s.containers.map((c) => ({ service: s.name, c }))), [p]);
+  const svc = useSort(rows, serviceColumns, { key: "service", dir: "asc" }, "compose-services");
 
   const act = async (verb: string) => {
     if (verb === "down" && !confirm(`对项目 ${name} 执行 docker compose down？所有容器会被删除。`)) return;
@@ -104,13 +124,13 @@ export function ComposeDetail() {
           <Tabs value={tab} onChange={setTab} items={[{ key: "services", label: "服务" }, { key: "logs", label: "日志" }, ...(p.managed ? [{ key: "definition" as const, label: "Compose 定义" }] : [])]} />
           {tab === "services" && (
             <div className="tbl-wrap"><table>
-              <thead><tr><th>服务</th><th>容器</th><th>镜像</th><th>状态</th></tr></thead>
+              <thead><tr><Th k="service" sort={svc.sort} onSort={svc.toggle}>服务</Th><Th k="container" sort={svc.sort} onSort={svc.toggle}>容器</Th><Th k="image" sort={svc.sort} onSort={svc.toggle}>镜像</Th><Th k="state" sort={svc.sort} onSort={svc.toggle}>状态</Th></tr></thead>
               <tbody>
-                {p.services.flatMap((s) => s.containers.map((c) => (
+                {svc.sorted.map(({ service, c }) => (
                   <tr key={c.id} className="row-link" onClick={() => nav(`/containers/${c.id}`)}>
-                    <td><b>{s.name}</b></td><td><StatusDot state={c.state} />{c.name}</td><td className="mono">{c.image}</td><td>{c.status}</td>
+                    <td><b>{service}</b></td><td><StatusDot state={c.state} />{c.name}</td><td className="mono">{c.image}</td><td>{c.status}</td>
                   </tr>
-                )))}
+                ))}
                 {p.total === 0 && <tr><td colSpan={4}><Empty title="这个项目当前没有容器">{p.managed ? "点击 Up 进行部署。" : ""}</Empty></td></tr>}
               </tbody>
             </table></div>

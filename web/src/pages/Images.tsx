@@ -3,9 +3,18 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { get, post } from "../api";
 import { AiAccessPanel } from "../components/AiAccessPanel";
 import { Empty } from "../components/Bits";
+import { Th, useSort } from "../components/Sort";
 import { useToast } from "../components/Toast";
 import type { ImageDetail as ID, ImageSummary } from "../types";
 import { errMsg, fmtBytes, fmtTime, shortId } from "../util";
+
+const imageColumns = {
+  tags: (im: ImageSummary) => im.repo_tags[0] ?? "",
+  id: (im: ImageSummary) => im.id,
+  size: (im: ImageSummary) => im.size,
+  containers: (im: ImageSummary) => im.containers,
+  created: (im: ImageSummary) => new Date(im.created),
+};
 
 export function Images() {
   const [items, setItems] = useState<ImageSummary[] | null>(null);
@@ -22,6 +31,7 @@ export function Images() {
     try { const r = await post<{ status: string }>("/api/admin/images/pull", { ref: ref.trim() }); toast(`${ref}: ${r.status}`); setRef(""); load(); } catch (e) { toast(errMsg(e), "err"); } finally { setBusy(false); }
   };
   const total = (items ?? []).reduce((a, b) => a + b.size, 0);
+  const { sorted, sort, toggle } = useSort(items ?? [], imageColumns, { key: "created", dir: "desc" }, "images");
   return (
     <>
       <div className="page-head">
@@ -34,9 +44,9 @@ export function Images() {
       {err && <div className="err">{err}</div>}
       <div className="tbl-wrap">
         <table>
-          <thead><tr><th>标签</th><th>ID</th><th className="num">大小</th><th className="num">容器</th><th>创建时间</th></tr></thead>
+          <thead><tr><Th k="tags" sort={sort} onSort={toggle}>标签</Th><Th k="id" sort={sort} onSort={toggle}>ID</Th><Th k="size" sort={sort} onSort={toggle} className="num">大小</Th><Th k="containers" sort={sort} onSort={toggle} className="num">容器</Th><Th k="created" sort={sort} onSort={toggle}>创建时间</Th></tr></thead>
           <tbody>
-            {(items ?? []).map((im) => (
+            {sorted.map((im) => (
               <tr key={im.id} className="row-link" onClick={() => nav(`/images/${encodeURIComponent(im.id)}`)}>
                 <td className="mono">{im.repo_tags.length ? im.repo_tags.join(", ") : <span className="note">&lt;none&gt;</span>}</td>
                 <td className="mono">{shortId(im.id)}</td>

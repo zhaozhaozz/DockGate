@@ -4,9 +4,18 @@ import { del, get, post } from "../api";
 import { AiAccessPanel } from "../components/AiAccessPanel";
 import { Badge, Empty, StatusDot, Tabs } from "../components/Bits";
 import { LogViewer } from "../components/LogViewer";
+import { stateRank, Th, useSort } from "../components/Sort";
 import { useToast } from "../components/Toast";
 import type { ContainerDetail as CD, ContainerStats, ContainerSummary, ExecResult, RecreateOutput } from "../types";
 import { errMsg, fmtBytes, fmtTime, shortId } from "../util";
+
+const containerColumns = {
+  name: (c: ContainerSummary) => c.name,
+  image: (c: ContainerSummary) => c.image,
+  project: (c: ContainerSummary) => c.compose_project ?? "",
+  ports: (c: ContainerSummary) => c.ports.find((p) => p.host_port)?.host_port ?? c.ports[0]?.container_port,
+  state: (c: ContainerSummary) => stateRank(c.state),
+};
 
 function ports(p: ContainerSummary["ports"]): string {
   const pub = p.filter((x) => x.host_port).map((x) => `${x.host_ip && x.host_ip !== "0.0.0.0" ? x.host_ip + ":" : ""}${x.host_port}→${x.container_port}/${x.protocol}`);
@@ -21,6 +30,7 @@ export function Containers() {
   const load = useCallback(() => get<ContainerSummary[]>("/api/admin/containers").then(setItems).catch((e) => setErr(errMsg(e))), []);
   useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
   const shown = (items ?? []).filter((c) => !q || c.name.includes(q) || c.image.includes(q) || (c.compose_project ?? "").includes(q));
+  const { sorted, sort, toggle } = useSort(shown, containerColumns, { key: "name", dir: "asc" }, "containers");
   const running = (items ?? []).filter((c) => c.state === "running").length;
   return (
     <>
@@ -31,9 +41,9 @@ export function Containers() {
       {err && <div className="err">{err}</div>}
       <div className="tbl-wrap">
         <table>
-          <thead><tr><th>名称</th><th>镜像</th><th>Compose 项目</th><th>端口</th><th>状态</th></tr></thead>
+          <thead><tr><Th k="name" sort={sort} onSort={toggle}>名称</Th><Th k="image" sort={sort} onSort={toggle}>镜像</Th><Th k="project" sort={sort} onSort={toggle}>Compose 项目</Th><Th k="ports" sort={sort} onSort={toggle}>端口</Th><Th k="state" sort={sort} onSort={toggle}>状态</Th></tr></thead>
           <tbody>
-            {shown.map((c) => (
+            {sorted.map((c) => (
               <tr key={c.id} className="row-link" onClick={() => nav(`/containers/${c.id}`)}>
                 <td><StatusDot state={c.state} /><b>{c.name}</b>{c.health && <> <Badge tone={c.health === "healthy" ? "green" : "amber"}>{c.health}</Badge></>}</td>
                 <td className="mono">{c.image}</td>

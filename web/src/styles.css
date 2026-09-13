@@ -196,3 +196,10 @@ textarea { font-family: var(--mono); font-size: 12.5px; line-height: 1.45; min-h
 .invite { max-width: 640px; margin: 60px auto; padding: 0 16px; }
 .invite pre { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; }
 .snippet { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; white-space: pre; margin: 6px 0 12px; }
+
+/* ---- sortable headers ---- */
+th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+th.sortable:hover { color: var(--ink); background: #f2f5f9; }
+th.sortable .arrow { display: inline-block; margin-left: 5px; font-size: 9px; opacity: 0.35; vertical-align: 1px; }
+th.sortable.on { color: var(--teal-2); }
+th.sortable.on .arrow { opacity: 1; }

@@ -3,11 +3,29 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { del, get, loadMeta, patch, post } from "../api";
 import { Badge, Empty, GrantStatusBadge } from "../components/Bits";
 import { Modal } from "../components/Modal";
+import { Th, useSort } from "../components/Sort";
 import { useToast } from "../components/Toast";
 import type { Agent, Grant, Meta } from "../types";
 import { copy, errMsg, fmtTime, remaining, timeAgo } from "../util";
 
 const TYPES = ["claude-code", "codex", "opencode", "cursor", "gemini-cli", "other"];
+
+const agentColumns = {
+  name: (a: Agent) => a.name,
+  type: (a: Agent) => a.type,
+  credential: (a: Agent) => a.credential_prefix,
+  grants: (a: Agent) => a.grant_count,
+  seen: (a: Agent) => (a.last_seen_at ? new Date(a.last_seen_at) : undefined),
+  created: (a: Agent) => new Date(a.created_at),
+  status: (a: Agent) => a.status,
+};
+
+const grantColumns = {
+  resource: (g: Grant) => `${g.resource_type} ${g.resource_label}`,
+  actions: (g: Grant) => g.actions.length,
+  mode: (g: Grant) => (g.mode === "persistent" ? "0" : "1" + (g.expires_at ?? "")),
+  status: (g: Grant) => g.effective_status,
+};
 
 function CredentialBox({ credential, publicUrl }: { credential: string; publicUrl: string }) {
   const toast = useToast();
@@ -45,6 +63,7 @@ export function Agents() {
   const nav = useNavigate();
   const load = useCallback(() => get<Agent[]>("/api/admin/agents").then(setItems).catch((e) => setErr(errMsg(e))), []);
   useEffect(() => { load(); loadMeta().then(setMeta); }, [load]);
+  const { sorted, sort, toggle } = useSort(items ?? [], agentColumns, { key: "created", dir: "desc" }, "agents");
   const create = async () => {
     setBusy(true); setCerr("");
     try { setCreated(await post<{ agent: Agent; credential: string }>("/api/admin/agents", { name, type, note })); setName(""); setNote(""); load(); } catch (e) { setCerr(errMsg(e)); } finally { setBusy(false); }
@@ -58,9 +77,9 @@ export function Agents() {
       {err && <div className="err">{err}</div>}
       <div className="tbl-wrap">
         <table>
-          <thead><tr><th>名称</th><th>类型</th><th>凭证</th><th className="num">授权数</th><th>最后访问</th><th>注册时间</th><th>状态</th></tr></thead>
+          <thead><tr><Th k="name" sort={sort} onSort={toggle}>名称</Th><Th k="type" sort={sort} onSort={toggle}>类型</Th><Th k="credential" sort={sort} onSort={toggle}>凭证</Th><Th k="grants" sort={sort} onSort={toggle} className="num">授权数</Th><Th k="seen" sort={sort} onSort={toggle}>最后访问</Th><Th k="created" sort={sort} onSort={toggle}>注册时间</Th><Th k="status" sort={sort} onSort={toggle}>状态</Th></tr></thead>
           <tbody>
-            {(items ?? []).map((a) => (
+            {sorted.map((a) => (
               <tr key={a.id} className="row-link" onClick={() => nav(`/agents/${a.id}`)}>
                 <td><b>{a.name}</b>{a.note && <div className="note">{a.note}</div>}</td>
                 <td>{a.type || <span className="note">—</span>}</td>
@@ -105,6 +124,7 @@ export function AgentDetail() {
   const [form, setForm] = useState({ name: "", type: "", note: "" });
   const load = useCallback(() => get<{ agent: Agent; grants: Grant[] }>(`/api/admin/agents/${id}`).then((d) => { setA(d.agent); setGrants(d.grants); setForm({ name: d.agent.name, type: d.agent.type, note: d.agent.note }); }).catch((e) => setErr(errMsg(e))), [id]);
   useEffect(() => { load(); loadMeta().then(setMeta); }, [load]);
+  const gs = useSort(grants, grantColumns, null, "agent-grants");
   const op = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); toast(ok); load(); } catch (e) { toast(errMsg(e), "err"); } };
   const label = (rt: string, act: string) => meta?.actions[rt as keyof Meta["actions"]]?.find((m) => m.action === act)?.label_zh ?? act;
   const link = (g: Grant) => g.resource_type === "container" ? `/containers/${g.resource_key.slice(6)}` : g.resource_type === "compose" ? `/compose/${g.resource_key.slice(6)}` : `/images`;
@@ -131,9 +151,9 @@ export function AgentDetail() {
       <div className="section">
         <h2>授权（{live.length} 条有效）</h2>
         <div className="tbl-wrap"><table>
-          <thead><tr><th>资源</th><th>权限</th><th>类型</th><th>状态</th><th></th></tr></thead>
+          <thead><tr><Th k="resource" sort={gs.sort} onSort={gs.toggle}>资源</Th><Th k="actions" sort={gs.sort} onSort={gs.toggle}>权限</Th><Th k="mode" sort={gs.sort} onSort={gs.toggle}>类型</Th><Th k="status" sort={gs.sort} onSort={gs.toggle}>状态</Th><th></th></tr></thead>
           <tbody>
-            {grants.map((g) => (
+            {gs.sorted.map((g) => (
               <tr key={g.id}>
                 <td><Badge>{{ container: "容器", compose: "Compose", image: "镜像" }[g.resource_type]}</Badge> <Link to={link(g)}>{g.resource_label}</Link>{g.note && <div className="note">{g.note}</div>}</td>
                 <td>{g.actions.map((x) => label(g.resource_type, x)).join("、")}</td>
