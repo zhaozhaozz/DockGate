@@ -89,7 +89,8 @@ type NetworkInfo struct {
 
 type MountInfo struct {
 	Type        string `json:"type"`
-	Source      string `json:"source,omitempty"` // stripped for agents
+	Name        string `json:"name,omitempty"`   // volume name for volume mounts (kept for agents)
+	Source      string `json:"source,omitempty"` // host path / volume data dir; stripped for agents
 	Destination string `json:"destination"`
 	RW          bool   `json:"rw"`
 }
@@ -271,7 +272,7 @@ func (c *Client) InspectContainer(ctx context.Context, idOrName string) (*Contai
 		sort.Slice(d.Networks, func(i, j int) bool { return d.Networks[i].Name < d.Networks[j].Name })
 	}
 	for _, m := range ci.Mounts {
-		d.Mounts = append(d.Mounts, MountInfo{Type: string(m.Type), Source: m.Source, Destination: m.Destination, RW: m.RW})
+		d.Mounts = append(d.Mounts, MountInfo{Type: string(m.Type), Name: m.Name, Source: m.Source, Destination: m.Destination, RW: m.RW})
 	}
 	return d, nil
 }

@@ -10,7 +10,7 @@ import { Modal } from "../components/Modal";
 import { stateRank, Th, useSort } from "../components/Sort";
 import { useToast } from "../components/Toast";
 import type { ComposeProject, ProjectView, RunResult } from "../types";
-import { errMsg, fmtTime } from "../util";
+import { errMsg, fmtTime, mountLabel, portLabels } from "../util";
 
 const projectColumns = {
   name: (p: ProjectView) => p.name,
@@ -29,10 +29,6 @@ const serviceColumns = {
   state: (r: ServiceRow) => stateRank(r.c.state),
 };
 
-const portText = (p: { host_ip?: string; host_port?: number; container_port: number; protocol: string }) =>
-  p.host_port ? `${p.host_ip && p.host_ip !== "0.0.0.0" && p.host_ip !== "::" ? p.host_ip + ":" : ""}${p.host_port}→${p.container_port}/${p.protocol}` : `${p.container_port}/${p.protocol}`;
-
-const mountText = (m: ContainerDetail["mounts"][number]) => `${m.source || (m.type === "volume" ? "(匿名卷)" : "(未显示来源)")} → ${m.destination}${m.rw ? "" : " (只读)"}`;
 
 // ProjectOverview aggregates images, published ports, networks and volumes
 // across all services of a project.
@@ -40,10 +36,10 @@ function ProjectOverview({ services }: { services: ServiceView[] }) {
   const images = new Set<string>(); const nets = new Set<string>(); const vols = new Map<string, Set<string>>(); const ports: string[] = [];
   for (const s of services) for (const c of s.containers) {
     images.add(c.image);
-    for (const p of c.ports) if (p.host_port) ports.push(`${portText(p)} (${s.name})`);
+    for (const l of portLabels(c.ports, true)) { const e = `${l} (${s.name})`; if (!ports.includes(e)) ports.push(e); }
     for (const n of c.detail?.networks ?? []) nets.add(n.name);
     for (const m of c.detail?.mounts ?? []) {
-      const k = mountText(m); if (!vols.has(k)) vols.set(k, new Set()); vols.get(k)!.add(s.name);
+      const k = mountLabel(m); if (!vols.has(k)) vols.set(k, new Set()); vols.get(k)!.add(s.name);
     }
   }
   const none = <span className="note">无</span>;
@@ -64,9 +60,9 @@ function ContainerDetailRows({ d }: { d: ContainerDetail }) {
       <dt>命令</dt><dd className="mono">{d.command || "-"}</dd>
       <dt>重启策略</dt><dd>{d.restart_policy || "no"} <span className="note">· 已重启 {d.restart_count} 次</span></dd>
       <dt>启动时间</dt><dd>{fmtT(d.started_at)}{d.health && <> · <Badge tone={d.health === "healthy" ? "green" : "amber"}>{d.health}</Badge></>}</dd>
-      <dt>端口</dt><dd className="mono">{d.ports.length ? d.ports.map(portText).join(", ") : "-"}</dd>
+      <dt>端口</dt><dd className="mono">{d.ports.length ? portLabels(d.ports).join(", ") : "-"}</dd>
       <dt>网络</dt><dd>{d.networks.length ? d.networks.map((n) => <div key={n.name}>{n.name} <span className="mono">{n.ip_address}</span>{n.aliases?.length ? <span className="note"> · {n.aliases.join(", ")}</span> : null}</div>) : "-"}</dd>
-      <dt>挂载</dt><dd>{d.mounts.length ? d.mounts.map((m, i) => <div key={i} className="mono">{m.type}: {mountText(m)}</div>) : "-"}</dd>
+      <dt>挂载</dt><dd>{d.mounts.length ? d.mounts.map((m, i) => <div key={i} className="mono">{mountLabel(m)}</div>) : "-"}</dd>
       <dt>环境变量</dt><dd>{d.env_keys?.length ? <span className="mono">{d.env_keys.join(", ")}</span> : "-"}</dd>
     </dl>
   );
@@ -180,7 +176,7 @@ export function ComposeDetail() {
                         <td><b>{service}</b></td>
                         <td><StatusDot state={c.state} /><Link to={`/containers/${c.id}`} onClick={(e) => e.stopPropagation()}>{c.name}</Link></td>
                         <td className="mono">{c.image}</td>
-                        <td className="mono">{c.ports.filter((x) => x.host_port).map(portText).join(", ") || <span className="note">{c.ports.length ? `${c.ports.length} 个未发布` : "—"}</span>}</td>
+                        <td className="mono">{portLabels(c.ports, true).join(", ") || <span className="note">{c.ports.length ? `${portLabels(c.ports).length} 个未发布` : "—"}</span>}</td>
                         <td>{c.status}{c.detail?.mounts.length ? <span className="note"> · {c.detail.mounts.length} 个挂载</span> : null}</td>
                       </tr>
                       {open[c.id] && c.detail && <tr><td colSpan={5} style={{ background: "#fafbfd" }}><ContainerDetailRows d={c.detail} /></td></tr>}

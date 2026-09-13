@@ -58,6 +58,28 @@ export function splitArgs(line: string): string[] {
 export function joinArgs(args?: string[]): string {
   return (args ?? []).map((a) => (/[\s"']/.test(a) || a === "" ? `"${a.replace(/(["\\])/g, "\\$1")}"` : a)).join(" ");
 }
+type PortLike = { host_ip?: string; host_port?: number; container_port: number; protocol: string };
+// portLabels renders port mappings, merging the IPv4/IPv6 wildcard bindings
+// Docker reports separately (0.0.0.0 and ::) into one entry.
+export function portLabels(ports: PortLike[], publishedOnly = false): string[] {
+  const out: string[] = [];
+  for (const p of ports) {
+    if (publishedOnly && !p.host_port) continue;
+    const ip = p.host_ip && p.host_ip !== "0.0.0.0" && p.host_ip !== "::" ? p.host_ip + ":" : "";
+    const s = p.host_port ? `${ip}${p.host_port}→${p.container_port}/${p.protocol}` : `${p.container_port}/${p.protocol}`;
+    if (!out.includes(s)) out.push(s);
+  }
+  return out;
+}
+const anonVolume = /^[0-9a-f]{64}$/;
+// mountLabel shows a volume by name (anonymous volumes by a short id) and a
+// bind by its host path; agents see no host path at all.
+export function mountLabel(m: { type: string; name?: string; source?: string; destination: string; rw: boolean }): string {
+  let src: string;
+  if (m.type === "volume" && m.name) src = anonVolume.test(m.name) ? `匿名卷 ${m.name.slice(0, 12)}` : `卷 ${m.name}`;
+  else src = m.source || (m.type === "volume" ? "匿名卷" : "(来源未显示)");
+  return `${src} → ${m.destination}${m.rw ? "" : " (只读)"}`;
+}
 export function portSpecString(p: { host_ip?: string; host_port: number; container_port: number; protocol: string }): string {
   let s = String(p.container_port);
   if (p.host_port > 0) { s = `${p.host_port}:${s}`; if (p.host_ip) s = `${p.host_ip}:${s}`; }

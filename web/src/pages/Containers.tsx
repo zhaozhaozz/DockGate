@@ -7,7 +7,7 @@ import { LogViewer } from "../components/LogViewer";
 import { stateRank, Th, useSort } from "../components/Sort";
 import { useToast } from "../components/Toast";
 import type { ContainerDetail as CD, ContainerStats, ContainerSummary, ExecResult, RecreateOutput } from "../types";
-import { errMsg, fmtBytes, fmtTime, shortId } from "../util";
+import { errMsg, fmtBytes, fmtTime, mountLabel, portLabels, shortId } from "../util";
 
 const containerColumns = {
   name: (c: ContainerSummary) => c.name,
@@ -18,8 +18,8 @@ const containerColumns = {
 };
 
 function ports(p: ContainerSummary["ports"]): string {
-  const pub = p.filter((x) => x.host_port).map((x) => `${x.host_ip && x.host_ip !== "0.0.0.0" ? x.host_ip + ":" : ""}${x.host_port}→${x.container_port}/${x.protocol}`);
-  return pub.length ? pub.join(", ") : p.length ? p.map((x) => `${x.container_port}/${x.protocol}`).join(", ") : "";
+  const pub = portLabels(p, true);
+  return (pub.length ? pub : portLabels(p)).join(", ");
 }
 
 export function Containers() {
@@ -134,7 +134,7 @@ function Info({ c }: { c: CD }) {
       <dt>重启策略</dt><dd>{c.restart_policy || "no"} <span className="note">· 已重启 {c.restart_count} 次</span></dd>
       <dt>端口</dt><dd className="mono">{ports(c.ports) || "-"}</dd>
       <dt>网络</dt><dd>{c.networks.length ? c.networks.map((n) => <div key={n.name}>{n.name} <span className="mono">{n.ip_address}</span>{n.aliases?.length ? <span className="note"> · {n.aliases.join(", ")}</span> : null}</div>) : "-"}</dd>
-      <dt>挂载</dt><dd>{c.mounts.length ? c.mounts.map((m, i) => <div key={i} className="mono">{m.type} {m.source} → {m.destination} {m.rw ? "rw" : "ro"}</div>) : "-"}</dd>
+      <dt>挂载</dt><dd>{c.mounts.length ? c.mounts.map((m, i) => <div key={i} className="mono">{mountLabel(m)}{m.type === "volume" && m.source ? <span className="note"> · {m.source}</span> : null}</div>) : "-"}</dd>
       <dt>环境变量</dt><dd>{c.env_keys?.length ? <span className="mono">{c.env_keys.join(", ")}</span> : "-"}<div className="note">只显示变量名；值不会暴露给 Agent，管理员可在“编辑”中查看和修改。</div></dd>
       <dt>其他</dt><dd>{c.privileged && <Badge tone="red">privileged</Badge>} {c.tty && <Badge>tty</Badge>} {c.platform}</dd>
       <dt>标签</dt><dd>{c.labels && Object.keys(c.labels).length ? Object.entries(c.labels).map(([k, v]) => <div key={k} className="mono">{k}={v}</div>) : "-"}</dd>

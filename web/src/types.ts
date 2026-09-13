@@ -10,7 +10,7 @@ export interface ContainerDetail extends ContainerSummary {
   command: string; working_dir?: string; restart_policy: string; restart_count: number; started_at?: string; finished_at?: string;
   exit_code: number; platform?: string; privileged: boolean; tty: boolean;
   networks: { name: string; ip_address?: string; aliases?: string[] }[];
-  mounts: { type: string; source?: string; destination: string; rw: boolean }[];
+  mounts: { type: string; name?: string; source?: string; destination: string; rw: boolean }[];
   env_keys?: string[];
 }
 export interface ContainerStats {
