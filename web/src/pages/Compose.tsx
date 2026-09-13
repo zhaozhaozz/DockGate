@@ -101,7 +101,7 @@ export function Compose() {
                 <td className="num">{p.running} / {p.total}</td>
                 <td className="mono">{projectPorts(p).join(", ") || <span className="note">—</span>}</td>
                 <td>{p.managed ? <Badge tone="teal">已导入</Badge> : <Badge tone="grey">外部</Badge>}</td>
-                <td>{{ running: "全部运行", partial: "部分运行", stopped: "已停止", empty: "无容器" }[p.status] ?? p.status}</td>
+                <td style={{ whiteSpace: "nowrap" }}>{{ running: "全部运行", partial: "部分运行", stopped: "已停止", empty: "无容器" }[p.status] ?? p.status}</td>
               </tr>
             ))}
             {items && items.length === 0 && <tr><td colSpan={6}><Empty title="没有 Compose 项目">用 docker compose 启动的项目会自动出现在这里。</Empty></td></tr>}
