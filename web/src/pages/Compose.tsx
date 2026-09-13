@@ -12,10 +12,18 @@ import { useToast } from "../components/Toast";
 import type { ComposeProject, ProjectView, RunResult } from "../types";
 import { errMsg, fmtTime, mountLabel, portLabels } from "../util";
 
+// projectPorts lists a project's published ports once each, across services.
+const projectPorts = (p: ProjectView): string[] => {
+  const out: string[] = [];
+  for (const s of p.services) for (const c of s.containers) for (const l of portLabels(c.ports, true)) if (!out.includes(l)) out.push(l);
+  return out;
+};
+
 const projectColumns = {
   name: (p: ProjectView) => p.name,
   services: (p: ProjectView) => p.services.length,
   running: (p: ProjectView) => p.running,
+  ports: (p: ProjectView) => { const hp = p.services.flatMap((s) => s.containers.flatMap((c) => c.ports.map((x) => x.host_port ?? 0))).filter(Boolean); return hp.length ? Math.min(...hp) : undefined; },
   managed: (p: ProjectView) => p.managed,
   status: (p: ProjectView) => stateRank(p.status),
 };
@@ -84,18 +92,19 @@ export function Compose() {
       {err && <div className="err">{err}</div>}
       <div className="tbl-wrap">
         <table>
-          <thead><tr><Th k="name" sort={sort} onSort={toggle}>项目</Th><Th k="services" sort={sort} onSort={toggle}>服务</Th><Th k="running" sort={sort} onSort={toggle} className="num">容器</Th><Th k="managed" sort={sort} onSort={toggle}>管理方式</Th><Th k="status" sort={sort} onSort={toggle}>状态</Th></tr></thead>
+          <thead><tr><Th k="name" sort={sort} onSort={toggle}>项目</Th><Th k="services" sort={sort} onSort={toggle}>服务</Th><Th k="running" sort={sort} onSort={toggle} className="num">容器</Th><Th k="ports" sort={sort} onSort={toggle}>已发布端口</Th><Th k="managed" sort={sort} onSort={toggle}>管理方式</Th><Th k="status" sort={sort} onSort={toggle}>状态</Th></tr></thead>
           <tbody>
             {sorted.map((p) => (
               <tr key={p.name} className="row-link" onClick={() => nav(`/compose/${p.name}`)}>
                 <td><StatusDot state={p.status} /><b>{p.name}</b></td>
                 <td>{p.services.map((s) => s.name).join(", ") || <span className="note">—</span>}</td>
                 <td className="num">{p.running} / {p.total}</td>
+                <td className="mono">{projectPorts(p).join(", ") || <span className="note">—</span>}</td>
                 <td>{p.managed ? <Badge tone="teal">已导入</Badge> : <Badge tone="grey">外部</Badge>}</td>
                 <td>{{ running: "全部运行", partial: "部分运行", stopped: "已停止", empty: "无容器" }[p.status] ?? p.status}</td>
               </tr>
             ))}
-            {items && items.length === 0 && <tr><td colSpan={5}><Empty title="没有 Compose 项目">用 docker compose 启动的项目会自动出现在这里。</Empty></td></tr>}
+            {items && items.length === 0 && <tr><td colSpan={6}><Empty title="没有 Compose 项目">用 docker compose 启动的项目会自动出现在这里。</Empty></td></tr>}
           </tbody>
         </table>
       </div>
