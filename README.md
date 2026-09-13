@@ -67,7 +67,7 @@ claude mcp add --transport http dockgate https://docker.example.com/mcp \
   --header "Authorization: Bearer dg_ak_..."
 ```
 
-Tools: `claim_invite`, `list_authorized_resources`, `list_active_grants`, `container_get|logs|stats|start|stop|restart|exec|remove`, `compose_get|logs|start|stop|restart|pull|up|down`, `image_get|pull|remove`. All 22 tools are always listed (the transport is stateless, so a `tools/list_changed` notification could not follow a claim); every call is authorized individually.
+Tools: `claim_invite`, `list_authorized_resources`, `list_active_grants`, `container_get|logs|stats|start|stop|restart|recreate|exec|remove`, `compose_get|logs|start|stop|restart|pull|up|down`, `image_get|pull|remove`. All 23 tools are always listed (the transport is stateless, so a `tools/list_changed` notification could not follow a claim); every call is authorized individually.
 
 **Skill + `dockai`.** Install `skill/docker-manager` into the agent's skills directory and put the `dockai` binary on `PATH`. The helper keeps the credential in `~/.config/dockai/credentials.json` (0600) and mirrors the REST API:
 
@@ -83,11 +83,13 @@ An invite that is not bound to a registered agent (only possible for temporary g
 
 | Resource | read | operate | high risk (never in a preset) |
 | --- | --- | --- | --- |
-| container | `container.read`, `container.logs`, `container.stats` | `container.start`, `container.stop`, `container.restart` | `container.exec`, `container.remove` |
+| container | `container.read`, `container.logs`, `container.stats` | `container.start`, `container.stop`, `container.restart`, `container.recreate` | `container.exec`, `container.remove` |
 | compose | `compose.read`, `compose.logs` | `compose.start`, `compose.stop`, `compose.restart`, `compose.pull`, `compose.up` | `compose.down` |
 | image | `image.read` | `image.pull` | `image.remove` |
 
-A Compose grant also covers the project's containers for read/logs/stats/start/stop/restart, but never for exec or remove. `compose.pull/up/down` need a **managed** project: import the compose file (Compose → 导入) so that DockGate can run the fixed command `docker compose --project-name X --project-directory … --file … up -d`; external projects only support status, logs and start/stop/restart of existing containers. Agents remove images by tag only, never by ID and never with force.
+A Compose grant also covers the project's containers for read/logs/stats/start/stop/restart, but never for exec, remove or recreate.
+
+**Standalone containers** (started with `docker run`, no Compose project) are first-class too: the admin can create one from the UI (image, command, env, ports, volumes, restart policy, network), edit that configuration, and *update* it, which pulls the image and recreates the container in place with the same name. Named and anonymous volumes are preserved, values that merely echoed the old image's defaults are dropped so the new image's defaults apply, and live grants move to the new container ID. Agents get the same update via `container.recreate` / `container_recreate` (configuration changes stay admin only). Containers that belong to a Compose project cannot be recreated individually. `compose.pull/up/down` need a **managed** project: import the compose file (Compose → 导入) so that DockGate can run the fixed command `docker compose --project-name X --project-directory … --file … up -d`; external projects only support status, logs and start/stop/restart of existing containers. Agents remove images by tag only, never by ID and never with force.
 
 Invites: one-time, hashed at rest, 10 minutes by default, optionally bound to one agent. The grant's own validity starts when the invite is claimed.
 
@@ -99,6 +101,7 @@ cd web && npm install && npm run dev   # UI on :5173, proxied to :8080
 make test                        # go vet + go test
 ./scripts/smoke.sh               # end-to-end against the local Docker daemon (throwaway containers only)
 make web server                  # build UI, embed it, build bin/dockgate and bin/dockai
+scripts/ship.sh "message"        # checks + commit + docker compose up -d --build (local deployment)
 ```
 
 Layout: `cmd/dockgate` (server), `cmd/dockai` (agent helper), `internal/{model,store,docker,compose,grant,service,audit,httpapi,mcpserver}`, `web/` (React + TypeScript), `skill/docker-manager` (agent skill). See `first_design.md` for the original requirements.

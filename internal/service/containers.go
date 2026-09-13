@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/self/dockgate/internal/docker"
@@ -200,4 +202,105 @@ func (s *Service) ExecContainer(ctx context.Context, p Principal, id string, in 
 	}
 	s.record(ctx, p, g, ref, d.Name, string(model.ContainerExec), params, start, err)
 	return res, err
+}
+
+// --- standalone (non-Compose) containers ---------------------------------------
+
+// CreateContainer creates and starts a standalone container (admin only).
+func (s *Service) CreateContainer(ctx context.Context, p Principal, spec docker.ContainerSpec, pull bool) (*docker.ContainerDetail, error) {
+	if !p.Admin {
+		return nil, ErrDenied
+	}
+	start := s.now()
+	res, err := s.docker.CreateContainer(ctx, spec, pull)
+	ref := grant.ResourceRef{Type: model.ResourceContainer}
+	if res != nil {
+		ref.Key = grant.ContainerKey(res.ID)
+	}
+	params := map[string]any{"image": spec.Image, "pull": pull, "ports": len(spec.Ports), "volumes": len(spec.Volumes)}
+	if res != nil {
+		params["warnings"] = res.Warnings
+	}
+	s.record(ctx, p, nil, ref, spec.Name, "container.create", params, start, err)
+	if err != nil {
+		if errors.Is(err, docker.ErrNotFound) || strings.Contains(err.Error(), "invalid") || strings.Contains(err.Error(), "bad ") || strings.Contains(err.Error(), "required") {
+			return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+		}
+		return nil, err
+	}
+	return s.docker.InspectContainer(ctx, res.ID)
+}
+
+// GetContainerSpec returns the editable configuration including environment
+// variable values, so it is admin only.
+func (s *Service) GetContainerSpec(ctx context.Context, p Principal, id string) (*docker.ContainerSpec, error) {
+	if !p.Admin {
+		return nil, ErrDenied
+	}
+	sp, err := s.docker.ContainerSpec(ctx, id)
+	if err != nil {
+		return nil, s.notFoundFor(p, err)
+	}
+	return sp, nil
+}
+
+type RecreateInput struct {
+	Pull bool                  `json:"pull"`
+	Spec *docker.ContainerSpec `json:"spec,omitempty"` // admin only; nil keeps the current configuration
+}
+
+type RecreateOutput struct {
+	Result         *docker.RecreateResult  `json:"result"`
+	Container      *docker.ContainerDetail `json:"container"`
+	MigratedGrants int64                   `json:"migrated_grants"`
+}
+
+// RecreateContainer pulls (optionally) and recreates a standalone container in
+// place. Live grants on the old container ID are moved to the new one, since
+// the recreation was performed by DockGate on the admin's or agent's behalf.
+func (s *Service) RecreateContainer(ctx context.Context, p Principal, id string, in RecreateInput) (*RecreateOutput, error) {
+	start := s.now()
+	d, ref, err := s.resolveContainer(ctx, p, id)
+	if err != nil {
+		return nil, err
+	}
+	params := map[string]any{"pull": in.Pull, "edited": in.Spec != nil}
+	g, err := s.authorize(ctx, p, ref, model.ContainerRecreate)
+	if err != nil {
+		s.record(ctx, p, nil, ref, d.Name, string(model.ContainerRecreate), params, start, err)
+		return nil, err
+	}
+	if d.ComposeProject != "" {
+		err := fmt.Errorf("%w: container belongs to compose project %q; use the project's pull/up instead", ErrInvalid, d.ComposeProject)
+		s.record(ctx, p, g, ref, d.Name, string(model.ContainerRecreate), params, start, err)
+		return nil, err
+	}
+	if !p.Admin && in.Spec != nil {
+		return nil, fmt.Errorf("%w: agents cannot change container configuration", ErrInvalid)
+	}
+	res, err := s.docker.RecreateContainer(ctx, d.ID, docker.RecreateOptions{Pull: in.Pull, Spec: in.Spec})
+	out := &RecreateOutput{Result: res}
+	if err == nil {
+		params["old_id"], params["new_id"] = res.OldID, res.NewID
+		n, merr := s.store.MigrateGrantResource(ctx, model.ResourceContainer, grant.ContainerKey(res.OldID), grant.ContainerKey(res.NewID), s.now())
+		if merr != nil {
+			s.logger.Error("grant migration failed after recreate", "err", merr, "old", res.OldID, "new", res.NewID)
+		}
+		out.MigratedGrants = n
+		params["migrated_grants"] = n
+		if nd, ierr := s.docker.InspectContainer(ctx, res.NewID); ierr == nil {
+			out.Container = nd
+			if !p.Admin {
+				out.Container = nd.Redact()
+			}
+		}
+	}
+	s.record(ctx, p, g, ref, d.Name, string(model.ContainerRecreate), params, start, err)
+	if err != nil {
+		if strings.Contains(err.Error(), "invalid") || strings.Contains(err.Error(), "bad ") {
+			return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+		}
+		return nil, err
+	}
+	return out, nil
 }

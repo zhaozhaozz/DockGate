@@ -4,7 +4,10 @@
 # Put machine-specific values (public URL, admin token) in a .env file.
 services:
   dockgate:
-    build: .
+    build:
+      context: .
+      args:
+        VERSION: ${DOCKGATE_VERSION:-dev}
     image: dockgate:latest
     container_name: dockgate
     restart: unless-stopped

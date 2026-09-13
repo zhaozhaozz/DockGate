@@ -6,6 +6,7 @@ import { AgentDetail, Agents } from "./pages/Agents";
 import { Audit } from "./pages/Audit";
 import { Compose, ComposeDetail, ComposeImport } from "./pages/Compose";
 import { ContainerDetail, Containers } from "./pages/Containers";
+import { ContainerCreate, ContainerEdit } from "./pages/ContainerForm";
 import { ImageDetail, Images } from "./pages/Images";
 import { Invite } from "./pages/Invite";
 import { Login } from "./pages/Login";
@@ -34,7 +35,9 @@ export function App() {
       }>
         <Route index element={<Navigate to="/containers" replace />} />
         <Route path="containers" element={<Containers />} />
+        <Route path="containers/new" element={<ContainerCreate />} />
         <Route path="containers/:id" element={<ContainerDetail />} />
+        <Route path="containers/:id/edit" element={<ContainerEdit />} />
         <Route path="compose" element={<Compose />} />
         <Route path="compose/import" element={<ComposeImport />} />
         <Route path="compose/:name" element={<ComposeDetail />} />

@@ -37,3 +37,40 @@ export async function copy(text: string): Promise<boolean> {
   }
 }
 export function errMsg(e: unknown): string { return e instanceof Error ? e.message : String(e); }
+
+// splitArgs turns a command line into argv, honouring single/double quotes
+// and backslash escapes (enough for typical `docker run` commands).
+export function splitArgs(line: string): string[] {
+  const out: string[] = [];
+  let cur = ""; let quote: string | null = null; let has = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quote) {
+      if (ch === quote) { quote = null; } else if (ch === "\\" && quote === '"' && i + 1 < line.length) { cur += line[++i]; } else { cur += ch; }
+    } else if (ch === "'" || ch === '"') { quote = ch; has = true; }
+    else if (ch === "\\" && i + 1 < line.length) { cur += line[++i]; has = true; }
+    else if (/\s/.test(ch)) { if (has) { out.push(cur); cur = ""; has = false; } }
+    else { cur += ch; has = true; }
+  }
+  if (has) out.push(cur);
+  return out;
+}
+export function joinArgs(args?: string[]): string {
+  return (args ?? []).map((a) => (/[\s"']/.test(a) || a === "" ? `"${a.replace(/(["\\])/g, "\\$1")}"` : a)).join(" ");
+}
+export function portSpecString(p: { host_ip?: string; host_port: number; container_port: number; protocol: string }): string {
+  let s = String(p.container_port);
+  if (p.host_port > 0) { s = `${p.host_port}:${s}`; if (p.host_ip) s = `${p.host_ip}:${s}`; }
+  if (p.protocol && p.protocol !== "tcp") s += `/${p.protocol}`;
+  return s;
+}
+export function parsePortLine(line: string): { host_ip?: string; host_port: number; container_port: number; protocol: string } {
+  let s = line.trim(); let protocol = "tcp";
+  const slash = s.lastIndexOf("/");
+  if (slash >= 0) { protocol = s.slice(slash + 1).toLowerCase(); s = s.slice(0, slash); }
+  const parts = s.split(":");
+  const num = (x: string) => { const n = Number(x); if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error(`端口无效：${line}`); return n; };
+  if (parts.length === 1) return { host_port: 0, container_port: num(parts[0]), protocol };
+  if (parts.length === 2) return { host_port: num(parts[0]), container_port: num(parts[1]), protocol };
+  return { host_ip: parts.slice(0, -2).join(":").replace(/^\[|\]$/g, ""), host_port: num(parts[parts.length - 2]), container_port: num(parts[parts.length - 1]), protocol };
+}

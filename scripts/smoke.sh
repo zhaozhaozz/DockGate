@@ -15,7 +15,7 @@ except Exception as e:
 
 DOCKGATE_LISTEN=127.0.0.1:$PORT DOCKGATE_DATA_DIR=temp/smoke DOCKGATE_PUBLIC_URL=$BASE DOCKGATE_ADMIN_TOKEN=smoke-admin-token DOCKGATE_LOG_LEVEL=debug temp/dockgate > temp/smoke/server.log 2>&1 &
 PID=$!
-cleanup() { kill $PID 2>/dev/null; docker rm -f dockgate-smoke >/dev/null 2>&1; docker compose -p dockgate-smoke-compose down >/dev/null 2>&1; }
+cleanup() { kill $PID 2>/dev/null; docker rm -f dockgate-smoke dockgate-smoke-solo >/dev/null 2>&1; docker compose -p dockgate-smoke-compose down >/dev/null 2>&1; docker volume rm dockgate-smoke-vol >/dev/null 2>&1; }
 trap cleanup EXIT
 for i in $(seq 1 30); do curl -sf $BASE/api/health >/dev/null && break; sleep 0.2; done
 echo "health: $(curl -s $BASE/api/health)"
@@ -120,6 +120,50 @@ echo "get after revoke -> $(curl -s -o /dev/null -w '%{http_code}' -H "$AGENT" $
 echo "--- disable agent -> 403"
 curl -s -X PATCH -H "$ADMIN" -H 'Content-Type: application/json' -d '{"status":"disabled"}' $BASE/api/admin/agents/$AGID | j "d['status']"
 echo "agent me after disable -> $(curl -s -o /dev/null -w '%{http_code}' -H "$AGENT" $BASE/api/agent/me)"
+
+echo "--- standalone container: admin create"
+python3 - <<'PY' > temp/smoke/create.json
+import json
+print(json.dumps({"pull": False, "spec": {"name": "dockgate-smoke-solo", "image": "ubuntu:24.04", "command": ["sh","-c","while true; do echo solo $HELLO; sleep 1; done"], "env": ["HELLO=world"], "ports": [], "volumes": ["dockgate-smoke-vol:/data"], "restart_policy": "unless-stopped", "labels": {"smoke": "1"}, "privileged": False}}))
+PY
+curl -s -H "$ADMIN" -H 'Content-Type: application/json' -d @temp/smoke/create.json $BASE/api/admin/containers | j "(d.get('name'), d.get('state'), d.get('restart_policy'), d.get('error'))"
+SOLO=$(docker ps -q -f name=dockgate-smoke-solo | head -1); echo "solo id $SOLO"
+echo "--- admin spec (env values visible, image defaults stripped)"
+curl -s -H "$ADMIN" $BASE/api/admin/containers/dockgate-smoke-solo/spec | j "(d['env'], d['volumes'], d['restart_policy'], d['command'][:2])"
+echo "--- re-enable agent, grant operate preset (includes container.recreate)"
+curl -s -X PATCH -H "$ADMIN" -H 'Content-Type: application/json' -d '{"status":"active"}' $BASE/api/admin/agents/$AGID | j "d['status']"
+GR4=$(curl -s -H "$ADMIN" -H 'Content-Type: application/json' -d "{\"agent_id\":\"$AGID\",\"resource_type\":\"container\",\"resource_id\":\"dockgate-smoke-solo\",\"preset\":\"operate\",\"mode\":\"persistent\"}" $BASE/api/admin/grants)
+echo "$GR4" | j "(d['grant']['resource_key'][:20], 'container.recreate' in d['grant']['actions'])"
+INV4=$(echo "$GR4" | j "d['invite_url']")
+curl -s -H "$AGENT" -H 'Content-Type: application/json' -d "{\"invite\":\"$INV4\"}" $BASE/api/agent/invites/claim | j "d['grant']['status']"
+echo "--- agent recreate (pull=false) -> new id, grant migrated"
+REC=$(curl -s -H "$AGENT" -H 'Content-Type: application/json' -d '{"pull":false}' $BASE/api/agent/containers/dockgate-smoke-solo/recreate)
+echo "$REC" | j "(d['result']['old_id'][:12], d['result']['new_id'][:12], d['migrated_grants'], d['container']['state'], d.get('error'))"
+NEWID=$(echo "$REC" | j "d['result']['new_id']")
+echo "agent get by new id -> $(curl -s -o /dev/null -w '%{http_code}' -H "$AGENT" $BASE/api/agent/containers/$NEWID)"
+echo "agent get by old id -> $(curl -s -o /dev/null -w '%{http_code}' -H "$AGENT" $BASE/api/agent/containers/$SOLO)"
+echo "old container gone -> $(docker ps -aq -f id=$SOLO | wc -l) (expect 0)"
+echo "agent recreate with spec (must be refused) -> $(curl -s -H "$AGENT" -H 'Content-Type: application/json' -d '{"pull":false,"spec":{"name":"x","image":"ubuntu:24.04","env":[],"ports":[],"volumes":[],"restart_policy":"no","privileged":false}}' $BASE/api/agent/containers/dockgate-smoke-solo/recreate)"
+echo "--- admin edit: change env + command, keep volume"
+python3 - <<'PY' > temp/smoke/edit.json
+import json
+print(json.dumps({"pull": False, "spec": {"name": "dockgate-smoke-solo", "image": "ubuntu:24.04", "command": ["sh","-c","while true; do echo edited $HELLO; sleep 1; done"], "env": ["HELLO=again","EXTRA=1"], "ports": [{"host_port": 0, "container_port": 8080, "protocol": "tcp"}], "volumes": ["dockgate-smoke-vol:/data"], "restart_policy": "always", "privileged": False}}))
+PY
+curl -s -H "$ADMIN" -H 'Content-Type: application/json' -d @temp/smoke/edit.json $BASE/api/admin/containers/dockgate-smoke-solo/recreate | j "(d['result']['new_id'][:12], d['migrated_grants'], d['container']['restart_policy'], d.get('error'))"
+sleep 2; curl -s -H "$ADMIN" "$BASE/api/admin/containers/dockgate-smoke-solo/logs?tail=1"
+curl -s -H "$ADMIN" $BASE/api/admin/containers/dockgate-smoke-solo/spec | j "(sorted(d['env']), d['volumes'], d['restart_policy'])"
+echo "volume survived -> $(docker volume ls -q -f name=dockgate-smoke-vol)"
+echo "--- recreate of a compose container is refused"
+curl -s -X POST -H "$ADMIN" -H 'Content-Type: application/json' -d "{\"name\":\"dockgate-smoke-compose\",\"compose_yaml\":\"services:\\n  app:\\n    image: ubuntu:24.04\\n    command: sleep 300\\n\"}" $BASE/api/admin/compose >/dev/null
+curl -s -X POST -H "$ADMIN" $BASE/api/admin/compose/dockgate-smoke-compose/up >/dev/null
+CC2=$(docker ps -q -f label=com.docker.compose.project=dockgate-smoke-compose | head -1)
+echo "compose container recreate -> $(curl -s -o /dev/null -w '%{http_code}' -H "$ADMIN" -H 'Content-Type: application/json' -d '{"pull":false}' $BASE/api/admin/containers/$CC2/recreate)"
+curl -s -X POST -H "$ADMIN" $BASE/api/admin/compose/dockgate-smoke-compose/down >/dev/null
+echo "--- MCP container_recreate tool listed -> $(curl -s -H "$AGENT" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":9,"method":"tools/list"}' $BASE/mcp | j "('container_recreate' in [t['name'] for t in d['result']['tools']], len(d['result']['tools']))")"
+echo "--- dockai recreate"
+export XDG_CONFIG_HOME=$PWD/temp/smoke/xdg; go build -o temp/dockai ./cmd/dockai && temp/dockai connect --server $BASE --credential "$CRED" >/dev/null && temp/dockai container recreate dockgate-smoke-solo | j "(d['result']['name'], d['migrated_grants'])"
+docker rm -f dockgate-smoke-solo >/dev/null 2>&1; docker volume rm dockgate-smoke-vol >/dev/null 2>&1
+
 echo "--- audit"
 curl -s -H "$ADMIN" "$BASE/api/admin/audit?limit=200" | j "(d['total'], sorted(set((e['action'],e['result']) for e in d['entries'])))"
 echo "--- agent list page"

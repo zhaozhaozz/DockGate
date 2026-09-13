@@ -34,7 +34,7 @@ export function Settings() {
             <div className="snippet">{`claude mcp add --transport http dockgate ${url}/mcp --header "Authorization: Bearer <agent credential>"`}</div>
             <h3>Skill + dockai</h3>
             <div className="snippet">{`dockai connect --server ${url} --credential <agent credential>\n# 或者直接用邀请链接注册新 Agent：\ndockai claim "${url}/invite/iv_..." --name "Claude Code / MacBook"`}</div>
-            <p className="note">MCP 端点始终列出全部 22 个工具，但每次调用都会重新检查授权；没有授权的调用会返回“resource not found or not authorized”。</p>
+            <p className="note">MCP 端点始终列出全部 23 个工具，但每次调用都会重新检查授权；没有授权的调用会返回“resource not found or not authorized”。</p>
           </div>
           <div className="section">
             <h2>安全提醒</h2>

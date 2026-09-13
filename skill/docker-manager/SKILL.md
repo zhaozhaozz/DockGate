@@ -42,6 +42,7 @@ dockai container get <name-or-id>
 dockai container logs <name-or-id> --tail 200 --since 10m
 dockai container stats <name-or-id>
 dockai container restart <name-or-id>        # also: start, stop
+dockai container recreate <name-or-id> --pull  # standalone containers only: pull image + recreate in place
 dockai container exec <name-or-id> --timeout 30 -- sh -c 'ls -la /app'
 dockai container remove <name-or-id> --force
 
@@ -62,9 +63,10 @@ Each command needs the matching permission (`container.logs`, `compose.up`, `ima
 
 - Prefer the least invasive action: read status and logs before restarting; never `remove` or `down` unless the user explicitly asks.
 - `exec` runs a single non-interactive command with a hard timeout and bounded output; there is no shell session. Quote carefully and keep commands idempotent.
+- `recreate` replaces the container (new ID, same name); your grant follows it automatically. It is refused for containers that belong to a Compose project: use `compose pull` / `compose up` there.
 - Grants expire; if commands suddenly fail with "not authorized", run `dockai grants` and tell the user the grant has expired or was revoked.
 - Never print the credential file contents into the conversation.
 
 ## MCP alternative
 
-If the DockGate MCP server is configured (`https://<host>/mcp` with header `Authorization: Bearer dg_ak_...`), the same operations exist as tools: `claim_invite`, `list_authorized_resources`, `list_active_grants`, `container_*`, `compose_*`, `image_*`. Use those instead of `dockai` when available.
+If the DockGate MCP server is configured (`https://<host>/mcp` with header `Authorization: Bearer dg_ak_...`), the same operations exist as tools: `claim_invite`, `list_authorized_resources`, `list_active_grants`, `container_*` (including `container_recreate`), `compose_*`, `image_*`. Use those instead of `dockai` when available.

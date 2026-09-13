@@ -127,6 +127,7 @@ func usage() {
   dockai connect --server URL --credential dg_ak_...
   dockai whoami | resources | grants
   dockai container get|logs|stats|start|stop|restart|remove <container>
+  dockai container recreate <container> [--pull]
   dockai container exec <container> [--timeout 30] -- <cmd> [args...]
   dockai compose get|logs|start|stop|restart|pull|up|recreate|down <project>
   dockai image get|pull|remove <ref>
@@ -289,6 +290,11 @@ func containerCmd(c *client, args []string) (any, error) {
 		return out, c.do("GET", p+"/stats", nil, &out)
 	case "start", "stop", "restart":
 		return out, c.do("POST", p+"/"+verb, map[string]any{}, &out)
+	case "recreate":
+		fs := flag.NewFlagSet("recreate", flag.ExitOnError)
+		pull := fs.Bool("pull", false, "pull the latest image first")
+		_ = fs.Parse(args[2:])
+		return out, c.do("POST", p+"/recreate", map[string]any{"pull": *pull}, &out)
 	case "remove":
 		fs := flag.NewFlagSet("remove", flag.ExitOnError)
 		force := fs.Bool("force", false, "force remove")

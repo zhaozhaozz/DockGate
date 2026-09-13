@@ -29,7 +29,7 @@ Workflow:
 1. If you were given an invite link (https://.../invite/iv_...), call claim_invite with it first. The grant becomes active for your agent identity.
 2. Call list_authorized_resources to see exactly which containers, Compose projects and image repositories you may access and which actions are allowed.
 3. Use the container_*, compose_* and image_* tools. Each tool corresponds to one permission; a call on a resource you are not authorized for fails with "resource not found or not authorized".
-Rules: you cannot list or discover other resources on the host; container_exec runs a single non-interactive command with a timeout; deployment commands (compose_pull/up/down) only work for projects imported into DockGate.`
+Rules: you cannot list or discover other resources on the host; container_exec runs a single non-interactive command with a timeout; deployment commands (compose_pull/up/down) only work for projects imported into DockGate; container_recreate only works for standalone containers that are not part of a Compose project.`
 
 // Handler returns the /mcp endpoint. The bearer token must be an agent credential.
 func Handler(svc *service.Service, logger *slog.Logger) http.Handler {
@@ -81,6 +81,7 @@ func newServer(svc *service.Service, p service.Principal) *mcp.Server {
 	mcp.AddTool(s, &mcp.Tool{Name: "container_start", Description: "Start an authorized container. Requires container.start."}, t.containerStart)
 	mcp.AddTool(s, &mcp.Tool{Name: "container_stop", Description: "Stop an authorized container. Requires container.stop."}, t.containerStop)
 	mcp.AddTool(s, &mcp.Tool{Name: "container_restart", Description: "Restart an authorized container. Requires container.restart."}, t.containerRestart)
+	mcp.AddTool(s, &mcp.Tool{Name: "container_recreate", Description: "Update a standalone (non-Compose) container in place: optionally pull its image, then recreate it with the same name and configuration; volumes and your grant carry over to the new container. Requires container.recreate."}, t.containerRecreate)
 	mcp.AddTool(s, &mcp.Tool{Name: "container_exec", Description: "Run one non-interactive command inside an authorized container with a timeout; output is size-limited. Requires container.exec (high risk, rarely granted)."}, t.containerExec)
 	mcp.AddTool(s, &mcp.Tool{Name: "container_remove", Description: "Remove an authorized container. Requires container.remove (high risk).", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true)}}, t.containerRemove)
 
@@ -136,6 +137,11 @@ type containerExecIn struct {
 	WorkingDir     string   `json:"working_dir,omitempty"`
 	User           string   `json:"user,omitempty"`
 	TimeoutSeconds int      `json:"timeout_seconds,omitempty" jsonschema:"default 30, server enforces a maximum"`
+}
+
+type containerRecreateIn struct {
+	Container string `json:"container" jsonschema:"container id or name"`
+	Pull      bool   `json:"pull,omitempty" jsonschema:"pull the latest image before recreating (default false)"`
 }
 
 type containerRemoveIn struct {
@@ -222,6 +228,11 @@ func (t *tools) containerRestart(ctx context.Context, _ *mcp.CallToolRequest, in
 
 func (t *tools) containerExec(ctx context.Context, _ *mcp.CallToolRequest, in containerExecIn) (*mcp.CallToolResult, any, error) {
 	res, err := t.svc.ExecContainer(ctx, t.p, in.Container, service.ExecInput{Cmd: in.Cmd, WorkingDir: in.WorkingDir, User: in.User, TimeoutSeconds: in.TimeoutSeconds})
+	return nil, res, err
+}
+
+func (t *tools) containerRecreate(ctx context.Context, _ *mcp.CallToolRequest, in containerRecreateIn) (*mcp.CallToolResult, any, error) {
+	res, err := t.svc.RecreateContainer(ctx, t.p, in.Container, service.RecreateInput{Pull: in.Pull})
 	return nil, res, err
 }
 

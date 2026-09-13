@@ -32,8 +32,12 @@ const (
 	ContainerStart   Action = "container.start"
 	ContainerStop    Action = "container.stop"
 	ContainerRestart Action = "container.restart"
-	ContainerExec    Action = "container.exec"
-	ContainerRemove  Action = "container.remove"
+	// ContainerRecreate pulls the image and recreates a standalone container
+	// with its existing configuration (the single-container analogue of
+	// compose pull + up). Grants follow the container to its new ID.
+	ContainerRecreate Action = "container.recreate"
+	ContainerExec     Action = "container.exec"
+	ContainerRemove   Action = "container.remove"
 
 	ComposeRead    Action = "compose.read"
 	ComposeLogs    Action = "compose.logs"
@@ -53,7 +57,7 @@ const (
 func ActionsFor(rt ResourceType) []Action {
 	switch rt {
 	case ResourceContainer:
-		return []Action{ContainerRead, ContainerLogs, ContainerStats, ContainerStart, ContainerStop, ContainerRestart, ContainerExec, ContainerRemove}
+		return []Action{ContainerRead, ContainerLogs, ContainerStats, ContainerStart, ContainerStop, ContainerRestart, ContainerRecreate, ContainerExec, ContainerRemove}
 	case ResourceCompose:
 		return []Action{ComposeRead, ComposeLogs, ComposeStart, ComposeStop, ComposeRestart, ComposePull, ComposeUp, ComposeDown}
 	case ResourceImage:
@@ -88,7 +92,7 @@ func PresetActions(rt ResourceType, p Preset) []Action {
 	switch rt {
 	case ResourceContainer:
 		read = []Action{ContainerRead, ContainerLogs, ContainerStats}
-		operate = []Action{ContainerStart, ContainerStop, ContainerRestart}
+		operate = []Action{ContainerStart, ContainerStop, ContainerRestart, ContainerRecreate}
 		full = []Action{ContainerExec, ContainerRemove}
 	case ResourceCompose:
 		read = []Action{ComposeRead, ComposeLogs}
@@ -124,7 +128,7 @@ func ValidAction(rt ResourceType, a Action) bool {
 func ActionLabel(a Action, lang string) string {
 	zh := map[Action]string{
 		ContainerRead: "查看状态", ContainerLogs: "查看日志", ContainerStats: "查看资源占用",
-		ContainerStart: "启动", ContainerStop: "停止", ContainerRestart: "重启",
+		ContainerStart: "启动", ContainerStop: "停止", ContainerRestart: "重启", ContainerRecreate: "更新重建",
 		ContainerExec: "执行命令", ContainerRemove: "删除容器",
 		ComposeRead: "查看状态", ComposeLogs: "查看日志", ComposeStart: "启动", ComposeStop: "停止",
 		ComposeRestart: "重启", ComposePull: "拉取镜像", ComposeUp: "部署更新", ComposeDown: "下线项目",
@@ -132,7 +136,7 @@ func ActionLabel(a Action, lang string) string {
 	}
 	en := map[Action]string{
 		ContainerRead: "inspect", ContainerLogs: "read logs", ContainerStats: "read stats",
-		ContainerStart: "start", ContainerStop: "stop", ContainerRestart: "restart",
+		ContainerStart: "start", ContainerStop: "stop", ContainerRestart: "restart", ContainerRecreate: "pull and recreate",
 		ContainerExec: "exec commands", ContainerRemove: "remove",
 		ComposeRead: "inspect", ComposeLogs: "read logs", ComposeStart: "start", ComposeStop: "stop",
 		ComposeRestart: "restart", ComposePull: "pull", ComposeUp: "up/recreate", ComposeDown: "down",

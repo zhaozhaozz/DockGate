@@ -49,3 +49,11 @@ export interface HostInfo {
   name: string; server_version: string; operating_system: string; kernel_version: string; architecture: string; ncpu: number;
   mem_total: number; containers: number; containers_running: number; images: number;
 }
+export interface PortSpec { host_ip?: string; host_port: number; container_port: number; protocol: string }
+export interface ContainerSpec {
+  name: string; image: string; command?: string[]; entrypoint?: string[]; env: string[]; ports: PortSpec[]; volumes: string[];
+  restart_policy: string; network?: string; networks?: Record<string, string[]>; labels?: Record<string, string>;
+  working_dir?: string; user?: string; hostname?: string; privileged: boolean; extra_hosts?: string[]; cap_add?: string[];
+}
+export interface RecreateResult { old_id: string; new_id: string; name: string; pulled: boolean; pull_status?: string; warnings?: string[] }
+export interface RecreateOutput { result: RecreateResult; container?: ContainerDetail; migrated_grants: number }

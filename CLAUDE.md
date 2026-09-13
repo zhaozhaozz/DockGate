@@ -11,6 +11,12 @@ Lightweight Docker manager (Go + React) whose distinctive feature is scoped, tim
 - Compose deployment commands are assembled by `internal/compose` from stored files; agents never supply CLI arguments.
 - Secrets (admin token, agent credentials, invite codes) are stored only as SHA-256 hashes.
 
+## Workflow on this machine
+
+- The stack runs locally via Docker Compose on port 27180 with settings in `.env` (not committed).
+- After every change set that builds and passes tests, commit it and redeploy without being asked: `scripts/ship.sh "<commit message>"` runs vet/tests/type-check, commits all changes (refusing binaries and database files), then `docker compose up -d --build` with the commit hash as the image version, and waits for `/api/health`.
+- Commit messages describe the change in plain engineering terms only.
+
 ## Commands
 
 - `make test` runs `go vet` and unit tests; `internal/grant` and `internal/store` tests need no Docker.

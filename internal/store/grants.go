@@ -126,3 +126,15 @@ func (s *Store) RevokeAgentGrants(ctx context.Context, agentID string, now time.
 	}
 	return res.RowsAffected()
 }
+
+// MigrateGrantResource re-points every live grant on one resource key to a new
+// key. Used when DockGate itself recreates a container: the admin's intent is
+// that the agent keeps managing "the same" container under its new ID.
+func (s *Store) MigrateGrantResource(ctx context.Context, rt model.ResourceType, oldKey, newKey string, now time.Time) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE grants SET resource_key=?, updated_at=? WHERE resource_type=? AND resource_key=? AND status IN ('pending','active','paused')`,
+		newKey, fmtTime(now), rt, oldKey)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}

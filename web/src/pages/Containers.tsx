@@ -5,7 +5,7 @@ import { AiAccessPanel } from "../components/AiAccessPanel";
 import { Badge, Empty, StatusDot, Tabs } from "../components/Bits";
 import { LogViewer } from "../components/LogViewer";
 import { useToast } from "../components/Toast";
-import type { ContainerDetail as CD, ContainerStats, ContainerSummary, ExecResult } from "../types";
+import type { ContainerDetail as CD, ContainerStats, ContainerSummary, ExecResult, RecreateOutput } from "../types";
 import { errMsg, fmtBytes, fmtTime, shortId } from "../util";
 
 function ports(p: ContainerSummary["ports"]): string {
@@ -26,7 +26,7 @@ export function Containers() {
     <>
       <div className="page-head">
         <div><h1>Containers</h1><div className="sub">{items ? `${items.length} 个容器，${running} 个运行中` : "加载中…"}</div></div>
-        <div className="actions"><input type="text" placeholder="按名称、镜像或项目筛选" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 240 }} /></div>
+        <div className="actions"><input type="text" placeholder="按名称、镜像或项目筛选" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 240 }} /><Link className="btn primary" to="/containers/new">创建容器</Link></div>
       </div>
       {err && <div className="err">{err}</div>}
       <div className="tbl-wrap">
@@ -37,7 +37,7 @@ export function Containers() {
               <tr key={c.id} className="row-link" onClick={() => nav(`/containers/${c.id}`)}>
                 <td><StatusDot state={c.state} /><b>{c.name}</b>{c.health && <> <Badge tone={c.health === "healthy" ? "green" : "amber"}>{c.health}</Badge></>}</td>
                 <td className="mono">{c.image}</td>
-                <td>{c.compose_project ? <Link to={`/compose/${c.compose_project}`} onClick={(e) => e.stopPropagation()}>{c.compose_project}</Link> : <span className="note">—</span>}</td>
+                <td>{c.compose_project ? <Link to={`/compose/${c.compose_project}`} onClick={(e) => e.stopPropagation()}>{c.compose_project}</Link> : <span className="note">独立容器</span>}</td>
                 <td className="mono">{ports(c.ports)}</td>
                 <td>{c.status}</td>
               </tr>
@@ -65,6 +65,15 @@ export function ContainerDetail() {
     setBusy(verb);
     try { await post(`/api/admin/containers/${id}/${verb}`); toast(`已${{ start: "启动", stop: "停止", restart: "重启" }[verb]}`); await load(); } catch (e) { toast(errMsg(e), "err"); } finally { setBusy(""); }
   };
+  const recreate = async () => {
+    if (!c || !confirm(`更新 ${c.name}？会拉取最新镜像并用相同配置重建容器（新的容器 ID，数据卷和 AI 授权会保留）。`)) return;
+    setBusy("recreate");
+    try {
+      const out = await post<RecreateOutput>(`/api/admin/containers/${id}/recreate`, { pull: true });
+      toast(`已重建${out.result.pulled ? "（已拉取镜像）" : ""}，${out.migrated_grants} 条授权已迁移`);
+      nav(`/containers/${out.result.new_id}`, { replace: true });
+    } catch (e) { toast(errMsg(e), "err"); } finally { setBusy(""); }
+  };
   const remove = async () => {
     if (!c || !confirm(`删除容器 ${c.name}？此操作不可撤销，相关 AI 授权会同时失效。`)) return;
     try { await del(`/api/admin/containers/${id}?force=1`); toast("已删除"); nav("/containers"); } catch (e) { toast(errMsg(e), "err"); }
@@ -78,12 +87,14 @@ export function ContainerDetail() {
       <div className="page-head">
         <div>
           <h1><StatusDot state={c.state} />{c.name}</h1>
-          <div className="sub">{c.status} · <span className="mono">{c.image}</span>{c.compose_project && <> · 属于 <Link to={`/compose/${c.compose_project}`}>{c.compose_project}</Link> / {c.compose_service}</>}</div>
+          <div className="sub">{c.status} · <span className="mono">{c.image}</span>{c.compose_project ? <> · 属于 <Link to={`/compose/${c.compose_project}`}>{c.compose_project}</Link> / {c.compose_service}，更新请在项目页执行 Pull / Up</> : " · 独立容器"}</div>
         </div>
         <div className="actions">
           {c.state !== "running" && <button className="btn" disabled={!!busy} onClick={() => act("start")}>启动</button>}
           {c.state === "running" && <button className="btn" disabled={!!busy} onClick={() => act("stop")}>停止</button>}
           <button className="btn" disabled={!!busy} onClick={() => act("restart")}>{busy === "restart" ? "重启中…" : "重启"}</button>
+          {!c.compose_project && <button className="btn" disabled={!!busy} onClick={recreate}>{busy === "recreate" ? "更新中…" : "更新重建"}</button>}
+          {!c.compose_project && <Link className="btn" to={`/containers/${id}/edit`}>编辑</Link>}
           <button className="btn danger" onClick={remove}>删除</button>
         </div>
       </div>
@@ -114,7 +125,7 @@ function Info({ c }: { c: CD }) {
       <dt>端口</dt><dd className="mono">{ports(c.ports) || "-"}</dd>
       <dt>网络</dt><dd>{c.networks.length ? c.networks.map((n) => <div key={n.name}>{n.name} <span className="mono">{n.ip_address}</span>{n.aliases?.length ? <span className="note"> · {n.aliases.join(", ")}</span> : null}</div>) : "-"}</dd>
       <dt>挂载</dt><dd>{c.mounts.length ? c.mounts.map((m, i) => <div key={i} className="mono">{m.type} {m.source} → {m.destination} {m.rw ? "rw" : "ro"}</div>) : "-"}</dd>
-      <dt>环境变量</dt><dd>{c.env_keys?.length ? <span className="mono">{c.env_keys.join(", ")}</span> : "-"}<div className="note">只显示变量名；值不会通过 DockGate 暴露。</div></dd>
+      <dt>环境变量</dt><dd>{c.env_keys?.length ? <span className="mono">{c.env_keys.join(", ")}</span> : "-"}<div className="note">只显示变量名；值不会暴露给 Agent，管理员可在“编辑”中查看和修改。</div></dd>
       <dt>其他</dt><dd>{c.privileged && <Badge tone="red">privileged</Badge>} {c.tty && <Badge>tty</Badge>} {c.platform}</dd>
       <dt>标签</dt><dd>{c.labels && Object.keys(c.labels).length ? Object.entries(c.labels).map(([k, v]) => <div key={k} className="mono">{k}={v}</div>) : "-"}</dd>
     </dl>

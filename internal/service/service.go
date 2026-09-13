@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/self/dockgate/internal/audit"
@@ -122,7 +123,7 @@ func (s *Service) record(ctx context.Context, p Principal, g *model.Grant, ref g
 func (s *Service) notFoundFor(p Principal, err error) error {
 	if errors.Is(err, docker.ErrNotFound) || errors.Is(err, compose.ErrNotFound) {
 		if p.Admin {
-			return fmt.Errorf("%w: %v", ErrNotFound, err)
+			return fmt.Errorf("%w: %s", ErrNotFound, strings.TrimPrefix(err.Error(), "not found: "))
 		}
 		return ErrDenied
 	}

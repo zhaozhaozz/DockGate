@@ -52,6 +52,8 @@ func New(svc *service.Service, mcpHandler http.Handler, static fs.FS, version st
 	a.registerResources(admin)
 	admin.HandleFunc("GET /me", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]any{"role": "admin"}) })
 	admin.HandleFunc("GET /host", a.host)
+	admin.HandleFunc("POST /containers", a.createContainer)
+	admin.HandleFunc("GET /containers/{id}/spec", a.containerSpec)
 	admin.HandleFunc("GET /agents", a.listAgents)
 	admin.HandleFunc("POST /agents", a.createAgent)
 	admin.HandleFunc("GET /agents/{id}", a.getAgent)
@@ -102,6 +104,7 @@ func (a *API) registerResources(m *http.ServeMux) {
 	m.HandleFunc("POST /containers/{id}/stop", a.containerAction("stop"))
 	m.HandleFunc("POST /containers/{id}/restart", a.containerAction("restart"))
 	m.HandleFunc("POST /containers/{id}/exec", a.containerExec)
+	m.HandleFunc("POST /containers/{id}/recreate", a.recreateContainer)
 	m.HandleFunc("DELETE /containers/{id}", a.removeContainer)
 
 	m.HandleFunc("GET /compose", a.listCompose)
@@ -371,6 +374,46 @@ func (a *API) containerExec(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, res)
+}
+
+func (a *API) createContainer(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Spec docker.ContainerSpec `json:"spec"`
+		Pull bool                 `json:"pull"`
+	}
+	if err := decode(r, &in); err != nil {
+		writeError(w, 400, err.Error())
+		return
+	}
+	d, err := a.svc.CreateContainer(r.Context(), principalFrom(r), in.Spec, in.Pull)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, 201, d)
+}
+
+func (a *API) containerSpec(w http.ResponseWriter, r *http.Request) {
+	sp, err := a.svc.GetContainerSpec(r.Context(), principalFrom(r), r.PathValue("id"))
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, 200, sp)
+}
+
+func (a *API) recreateContainer(w http.ResponseWriter, r *http.Request) {
+	var in service.RecreateInput
+	if err := decode(r, &in); err != nil {
+		writeError(w, 400, err.Error())
+		return
+	}
+	out, err := a.svc.RecreateContainer(r.Context(), principalFrom(r), r.PathValue("id"), in)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, 200, out)
 }
 
 func (a *API) removeContainer(w http.ResponseWriter, r *http.Request) {
