@@ -98,6 +98,10 @@ GR2=$(curl -s -H "$ADMIN" -H 'Content-Type: application/json' -d "{\"agent_id\":
 INV2=$(echo "$GR2" | j "d['invite_url']")
 curl -s -H "$AGENT" -H 'Content-Type: application/json' -d "{\"invite\":\"$INV2\"}" $BASE/api/agent/invites/claim | j "d['grant']['status']"
 curl -s -H "$AGENT" $BASE/api/agent/compose/dockgate-smoke-compose | j "(d['status'], 'working_dir' in d)"
+echo "--- agent compose view carries redacted container details"
+curl -s -H "$AGENT" $BASE/api/agent/compose/dockgate-smoke-compose | j "(lambda c: (c['detail'] is not None, 'env_keys' in c['detail'], all(not m.get('source') for m in c['detail']['mounts']), len(c['detail']['networks'])))(d['services'][0]['containers'][0])"
+echo "--- admin compose view has mount sources and env keys"
+curl -s -H "$ADMIN" $BASE/api/admin/compose/dockgate-smoke-compose | j "(lambda c: ('env_keys' in c['detail'], c['detail']['restart_policy'], [n['name'] for n in c['detail']['networks']]))(d['services'][0]['containers'][0])"
 curl -s -H "$AGENT" $BASE/api/agent/containers | j "[c['name'] for c in d]"
 CC=$(docker ps -q -f label=com.docker.compose.project=dockgate-smoke-compose | head -1)
 echo "agent logs of compose container via compose grant -> $(curl -s -o /dev/null -w '%{http_code}' -H "$AGENT" "$BASE/api/agent/containers/$CC/logs?tail=1")"

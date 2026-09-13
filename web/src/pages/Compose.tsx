@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { del, get, post } from "../api";
 import { AiAccessPanel } from "../components/AiAccessPanel";
 import { Badge, Empty, StatusDot, Tabs } from "../components/Bits";
+import type { ContainerDetail, ServiceView } from "../types";
+import { fmtTime as fmtT } from "../util";
 import { LogViewer } from "../components/LogViewer";
 import { Modal } from "../components/Modal";
 import { stateRank, Th, useSort } from "../components/Sort";
@@ -23,8 +25,52 @@ const serviceColumns = {
   service: (r: ServiceRow) => r.service,
   container: (r: ServiceRow) => r.c.name,
   image: (r: ServiceRow) => r.c.image,
+  ports: (r: ServiceRow) => r.c.ports.find((p) => p.host_port)?.host_port ?? r.c.ports[0]?.container_port,
   state: (r: ServiceRow) => stateRank(r.c.state),
 };
+
+const portText = (p: { host_ip?: string; host_port?: number; container_port: number; protocol: string }) =>
+  p.host_port ? `${p.host_ip && p.host_ip !== "0.0.0.0" && p.host_ip !== "::" ? p.host_ip + ":" : ""}${p.host_port}→${p.container_port}/${p.protocol}` : `${p.container_port}/${p.protocol}`;
+
+const mountText = (m: ContainerDetail["mounts"][number]) => `${m.source || (m.type === "volume" ? "(匿名卷)" : "(未显示来源)")} → ${m.destination}${m.rw ? "" : " (只读)"}`;
+
+// ProjectOverview aggregates images, published ports, networks and volumes
+// across all services of a project.
+function ProjectOverview({ services }: { services: ServiceView[] }) {
+  const images = new Set<string>(); const nets = new Set<string>(); const vols = new Map<string, Set<string>>(); const ports: string[] = [];
+  for (const s of services) for (const c of s.containers) {
+    images.add(c.image);
+    for (const p of c.ports) if (p.host_port) ports.push(`${portText(p)} (${s.name})`);
+    for (const n of c.detail?.networks ?? []) nets.add(n.name);
+    for (const m of c.detail?.mounts ?? []) {
+      const k = mountText(m); if (!vols.has(k)) vols.set(k, new Set()); vols.get(k)!.add(s.name);
+    }
+  }
+  const none = <span className="note">无</span>;
+  return (
+    <dl className="kv" style={{ marginBottom: 18 }}>
+      <dt>镜像</dt><dd>{images.size ? [...images].map((i) => <div key={i} className="mono">{i}</div>) : none}</dd>
+      <dt>已发布端口</dt><dd>{ports.length ? ports.map((p) => <div key={p} className="mono">{p}</div>) : none}</dd>
+      <dt>网络</dt><dd>{nets.size ? [...nets].sort().map((n) => <div key={n} className="mono">{n}</div>) : none}</dd>
+      <dt>数据卷与挂载</dt><dd>{vols.size ? [...vols].map(([k, ss]) => <div key={k} className="mono">{k} <span className="note">({[...ss].join(", ")})</span></div>) : none}</dd>
+    </dl>
+  );
+}
+
+function ContainerDetailRows({ d }: { d: ContainerDetail }) {
+  return (
+    <dl className="kv">
+      <dt>容器 ID</dt><dd className="mono">{d.id.slice(0, 12)} <Link to={`/containers/${d.id}`}>打开容器页</Link></dd>
+      <dt>命令</dt><dd className="mono">{d.command || "-"}</dd>
+      <dt>重启策略</dt><dd>{d.restart_policy || "no"} <span className="note">· 已重启 {d.restart_count} 次</span></dd>
+      <dt>启动时间</dt><dd>{fmtT(d.started_at)}{d.health && <> · <Badge tone={d.health === "healthy" ? "green" : "amber"}>{d.health}</Badge></>}</dd>
+      <dt>端口</dt><dd className="mono">{d.ports.length ? d.ports.map(portText).join(", ") : "-"}</dd>
+      <dt>网络</dt><dd>{d.networks.length ? d.networks.map((n) => <div key={n.name}>{n.name} <span className="mono">{n.ip_address}</span>{n.aliases?.length ? <span className="note"> · {n.aliases.join(", ")}</span> : null}</div>) : "-"}</dd>
+      <dt>挂载</dt><dd>{d.mounts.length ? d.mounts.map((m, i) => <div key={i} className="mono">{m.type}: {mountText(m)}</div>) : "-"}</dd>
+      <dt>环境变量</dt><dd>{d.env_keys?.length ? <span className="mono">{d.env_keys.join(", ")}</span> : "-"}</dd>
+    </dl>
+  );
+}
 
 export function Compose() {
   const [items, setItems] = useState<ProjectView[] | null>(null);
@@ -65,13 +111,13 @@ const VERBS: Record<string, string> = { start: "启动", stop: "停止", restart
 
 export function ComposeDetail() {
   const { name = "" } = useParams();
-  const nav = useNavigate();
   const toast = useToast();
   const [p, setP] = useState<ProjectView | null>(null);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState<"services" | "logs" | "definition">("services");
   const [busy, setBusy] = useState("");
   const [run, setRun] = useState<{ verb: string; res?: RunResult; err?: string } | null>(null);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
   const load = useCallback(() => get<ProjectView>(`/api/admin/compose/${name}`).then((d) => { setP(d); setErr(""); }).catch((e) => setErr(errMsg(e))), [name]);
   useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
   const rows = useMemo<ServiceRow[]>(() => (p?.services ?? []).flatMap((s) => s.containers.map((c) => ({ service: s.name, c }))), [p]);
@@ -123,17 +169,27 @@ export function ComposeDetail() {
         <div>
           <Tabs value={tab} onChange={setTab} items={[{ key: "services", label: "服务" }, { key: "logs", label: "日志" }, ...(p.managed ? [{ key: "definition" as const, label: "Compose 定义" }] : [])]} />
           {tab === "services" && (
-            <div className="tbl-wrap"><table>
-              <thead><tr><Th k="service" sort={svc.sort} onSort={svc.toggle}>服务</Th><Th k="container" sort={svc.sort} onSort={svc.toggle}>容器</Th><Th k="image" sort={svc.sort} onSort={svc.toggle}>镜像</Th><Th k="state" sort={svc.sort} onSort={svc.toggle}>状态</Th></tr></thead>
-              <tbody>
-                {svc.sorted.map(({ service, c }) => (
-                  <tr key={c.id} className="row-link" onClick={() => nav(`/containers/${c.id}`)}>
-                    <td><b>{service}</b></td><td><StatusDot state={c.state} />{c.name}</td><td className="mono">{c.image}</td><td>{c.status}</td>
-                  </tr>
-                ))}
-                {p.total === 0 && <tr><td colSpan={4}><Empty title="这个项目当前没有容器">{p.managed ? "点击 Up 进行部署。" : ""}</Empty></td></tr>}
-              </tbody>
-            </table></div>
+            <>
+              <ProjectOverview services={p.services} />
+              <div className="tbl-wrap"><table>
+                <thead><tr><Th k="service" sort={svc.sort} onSort={svc.toggle}>服务</Th><Th k="container" sort={svc.sort} onSort={svc.toggle}>容器</Th><Th k="image" sort={svc.sort} onSort={svc.toggle}>镜像</Th><Th k="ports" sort={svc.sort} onSort={svc.toggle}>端口</Th><Th k="state" sort={svc.sort} onSort={svc.toggle}>状态</Th></tr></thead>
+                <tbody>
+                  {svc.sorted.map(({ service, c }) => (
+                    <Fragment key={c.id}>
+                      <tr className="row-link" onClick={() => setOpen((o) => ({ ...o, [c.id]: !o[c.id] }))} title="点击展开详情">
+                        <td><b>{service}</b></td>
+                        <td><StatusDot state={c.state} /><Link to={`/containers/${c.id}`} onClick={(e) => e.stopPropagation()}>{c.name}</Link></td>
+                        <td className="mono">{c.image}</td>
+                        <td className="mono">{c.ports.filter((x) => x.host_port).map(portText).join(", ") || <span className="note">{c.ports.length ? `${c.ports.length} 个未发布` : "—"}</span>}</td>
+                        <td>{c.status}{c.detail?.mounts.length ? <span className="note"> · {c.detail.mounts.length} 个挂载</span> : null}</td>
+                      </tr>
+                      {open[c.id] && c.detail && <tr><td colSpan={5} style={{ background: "#fafbfd" }}><ContainerDetailRows d={c.detail} /></td></tr>}
+                    </Fragment>
+                  ))}
+                  {p.total === 0 && <tr><td colSpan={5}><Empty title="这个项目当前没有容器">{p.managed ? "点击 Up 进行部署。" : ""}</Empty></td></tr>}
+                </tbody>
+              </table></div>
+            </>
           )}
           {tab === "logs" && <LogViewer base={`/api/admin/compose/${name}/logs`} />}
           {tab === "definition" && <Definition name={name} onForget={forget} />}

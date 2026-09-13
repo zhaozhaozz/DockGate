@@ -18,7 +18,7 @@ export interface ContainerStats {
   net_rx: number; net_tx: number; block_read: number; block_write: number; pids: number;
 }
 export interface ExecResult { exit_code: number; stdout: string; stderr: string; truncated: boolean; timed_out: boolean; duration_ms: number }
-export interface ServiceView { name: string; containers: ContainerSummary[] }
+export interface ServiceView { name: string; containers: (ContainerSummary & { detail?: ContainerDetail })[] }
 export interface ProjectView {
   name: string; managed: boolean; working_dir?: string; config_files?: string; services: ServiceView[];
   total: number; running: number; status: string; updated_at?: string;

@@ -50,9 +50,16 @@ func ValidName(name string) bool { return nameRe.MatchString(name) }
 
 // --- views -----------------------------------------------------------------
 
+// ContainerInfo is a project container; Detail is filled by Get (not List)
+// so the project page can show ports, mounts and networks per service.
+type ContainerInfo struct {
+	docker.ContainerSummary
+	Detail *docker.ContainerDetail `json:"detail,omitempty"`
+}
+
 type ServiceView struct {
-	Name       string                    `json:"name"`
-	Containers []docker.ContainerSummary `json:"containers"`
+	Name       string          `json:"name"`
+	Containers []ContainerInfo `json:"containers"`
 }
 
 type ProjectView struct {
@@ -73,9 +80,12 @@ func (p *ProjectView) Redact() *ProjectView {
 	out.WorkingDir, out.ConfigFiles = "", ""
 	out.Services = make([]ServiceView, len(p.Services))
 	for i, s := range p.Services {
-		cs := make([]docker.ContainerSummary, len(s.Containers))
+		cs := make([]ContainerInfo, len(s.Containers))
 		for j, c := range s.Containers {
-			cs[j] = *c.Redact()
+			cs[j] = ContainerInfo{ContainerSummary: *c.Redact()}
+			if c.Detail != nil {
+				cs[j].Detail = c.Detail.Redact()
+			}
 		}
 		out.Services[i] = ServiceView{Name: s.Name, Containers: cs}
 	}
@@ -128,11 +138,11 @@ func addContainer(p *ProjectView, c docker.ContainerSummary) {
 	svc := c.ComposeService
 	for i := range p.Services {
 		if p.Services[i].Name == svc {
-			p.Services[i].Containers = append(p.Services[i].Containers, c)
+			p.Services[i].Containers = append(p.Services[i].Containers, ContainerInfo{ContainerSummary: c})
 			return
 		}
 	}
-	p.Services = append(p.Services, ServiceView{Name: svc, Containers: []docker.ContainerSummary{c}})
+	p.Services = append(p.Services, ServiceView{Name: svc, Containers: []ContainerInfo{{ContainerSummary: c}}})
 }
 
 func finalize(p *ProjectView) {
@@ -160,16 +170,26 @@ func finalize(p *ProjectView) {
 	}
 }
 
-// Get returns one project or ErrNotFound.
+// Get returns one project or ErrNotFound. Unlike List it also inspects each
+// container so the view carries ports, mounts, networks and restart policy.
 func (a *Adapter) Get(ctx context.Context, name string) (*ProjectView, error) {
 	all, err := a.List(ctx)
 	if err != nil {
 		return nil, err
 	}
 	for i := range all {
-		if all[i].Name == name {
-			return &all[i], nil
+		if all[i].Name != name {
+			continue
 		}
+		p := &all[i]
+		for si := range p.Services {
+			for ci := range p.Services[si].Containers {
+				if d, err := a.docker.InspectContainer(ctx, p.Services[si].Containers[ci].ID); err == nil {
+					p.Services[si].Containers[ci].Detail = d
+				}
+			}
+		}
+		return p, nil
 	}
 	return nil, ErrNotFound
 }
@@ -182,7 +202,9 @@ func (a *Adapter) Containers(ctx context.Context, name string) ([]docker.Contain
 	}
 	var out []docker.ContainerSummary
 	for _, s := range p.Services {
-		out = append(out, s.Containers...)
+		for _, c := range s.Containers {
+			out = append(out, c.ContainerSummary)
+		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Created.Before(out[j].Created) })
 	return out, nil
