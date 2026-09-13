@@ -1,0 +1,203 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { del, get, post } from "../api";
+import { AiAccessPanel } from "../components/AiAccessPanel";
+import { Badge, Empty, StatusDot, Tabs } from "../components/Bits";
+import { LogViewer } from "../components/LogViewer";
+import { Modal } from "../components/Modal";
+import { useToast } from "../components/Toast";
+import type { ComposeProject, ProjectView, RunResult } from "../types";
+import { errMsg, fmtTime } from "../util";
+
+export function Compose() {
+  const [items, setItems] = useState<ProjectView[] | null>(null);
+  const [err, setErr] = useState("");
+  const nav = useNavigate();
+  const load = useCallback(() => get<ProjectView[]>("/api/admin/compose").then(setItems).catch((e) => setErr(errMsg(e))), []);
+  useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
+  return (
+    <>
+      <div className="page-head">
+        <div><h1>Compose</h1><div className="sub">通过容器标签发现的项目，以及已导入 DockGate 的项目</div></div>
+        <div className="actions"><Link className="btn primary" to="/compose/import">导入 Compose 项目</Link></div>
+      </div>
+      {err && <div className="err">{err}</div>}
+      <div className="tbl-wrap">
+        <table>
+          <thead><tr><th>项目</th><th>服务</th><th>容器</th><th>管理方式</th><th>状态</th></tr></thead>
+          <tbody>
+            {(items ?? []).map((p) => (
+              <tr key={p.name} className="row-link" onClick={() => nav(`/compose/${p.name}`)}>
+                <td><StatusDot state={p.status} /><b>{p.name}</b></td>
+                <td>{p.services.map((s) => s.name).join(", ") || <span className="note">—</span>}</td>
+                <td className="num">{p.running} / {p.total}</td>
+                <td>{p.managed ? <Badge tone="teal">已导入</Badge> : <Badge tone="grey">外部</Badge>}</td>
+                <td>{{ running: "全部运行", partial: "部分运行", stopped: "已停止", empty: "无容器" }[p.status] ?? p.status}</td>
+              </tr>
+            ))}
+            {items && items.length === 0 && <tr><td colSpan={5}><Empty title="没有 Compose 项目">用 docker compose 启动的项目会自动出现在这里。</Empty></td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+const VERBS: Record<string, string> = { start: "启动", stop: "停止", restart: "重启", pull: "拉取镜像", up: "部署 (up -d)", recreate: "强制重建", down: "下线 (down)" };
+
+export function ComposeDetail() {
+  const { name = "" } = useParams();
+  const nav = useNavigate();
+  const toast = useToast();
+  const [p, setP] = useState<ProjectView | null>(null);
+  const [err, setErr] = useState("");
+  const [tab, setTab] = useState<"services" | "logs" | "definition">("services");
+  const [busy, setBusy] = useState("");
+  const [run, setRun] = useState<{ verb: string; res?: RunResult; err?: string } | null>(null);
+  const load = useCallback(() => get<ProjectView>(`/api/admin/compose/${name}`).then((d) => { setP(d); setErr(""); }).catch((e) => setErr(errMsg(e))), [name]);
+  useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
+
+  const act = async (verb: string) => {
+    if (verb === "down" && !confirm(`对项目 ${name} 执行 docker compose down？所有容器会被删除。`)) return;
+    setBusy(verb);
+    try {
+      const res = await post<RunResult | ProjectView>(`/api/admin/compose/${name}/${verb}`);
+      if ("output" in res) setRun({ verb, res }); else toast(`已${VERBS[verb]}`);
+      await load();
+    } catch (e) {
+      const msg = errMsg(e);
+      if (["pull", "up", "recreate", "down"].includes(verb)) setRun({ verb, err: msg }); else toast(msg, "err");
+    } finally { setBusy(""); }
+  };
+  const forget = async () => {
+    if (!confirm(`移除 ${name} 的导入定义？运行中的容器不受影响，但无法再从 DockGate 执行 pull/up/down。`)) return;
+    try { await del(`/api/admin/compose/${name}`); toast("已移除导入定义"); await load(); } catch (e) { toast(errMsg(e), "err"); }
+  };
+
+  if (err) return <><div className="crumbs"><Link to="/compose">Compose</Link></div><div className="err">{err}</div></>;
+  if (!p) return <div className="empty">加载中…</div>;
+  return (
+    <>
+      <div className="crumbs"><Link to="/compose">Compose</Link> / {p.name}</div>
+      <div className="page-head">
+        <div>
+          <h1><StatusDot state={p.status} />{p.name} {p.managed ? <Badge tone="teal">已导入</Badge> : <Badge tone="grey">外部项目</Badge>}</h1>
+          <div className="sub">{p.running} / {p.total} 个容器运行中{p.working_dir && <> · <span className="mono">{p.working_dir}</span></>}</div>
+        </div>
+        <div className="actions">
+          <button className="btn" disabled={!!busy} onClick={() => act("start")}>启动</button>
+          <button className="btn" disabled={!!busy} onClick={() => act("stop")}>停止</button>
+          <button className="btn" disabled={!!busy} onClick={() => act("restart")}>{busy === "restart" ? "重启中…" : "重启"}</button>
+          {p.managed ? (
+            <>
+              <button className="btn" disabled={!!busy} onClick={() => act("pull")}>{busy === "pull" ? "拉取中…" : "Pull"}</button>
+              <button className="btn primary" disabled={!!busy} onClick={() => act("up")}>{busy === "up" ? "部署中…" : "Up"}</button>
+              <button className="btn" disabled={!!busy} onClick={() => act("recreate")}>重建</button>
+              <button className="btn danger" disabled={!!busy} onClick={() => act("down")}>Down</button>
+            </>
+          ) : <Link className="btn" to={`/compose/import?name=${encodeURIComponent(p.name)}`}>导入以启用部署操作</Link>}
+        </div>
+      </div>
+      {!p.managed && <div className="warn" style={{ marginBottom: 16 }}>这是由外部命令启动的项目。DockGate 只能查看状态、日志并操作现有容器；要执行 pull / up / down，请先导入它的 compose 文件。</div>}
+      <div className="detail">
+        <div>
+          <Tabs value={tab} onChange={setTab} items={[{ key: "services", label: "服务" }, { key: "logs", label: "日志" }, ...(p.managed ? [{ key: "definition" as const, label: "Compose 定义" }] : [])]} />
+          {tab === "services" && (
+            <div className="tbl-wrap"><table>
+              <thead><tr><th>服务</th><th>容器</th><th>镜像</th><th>状态</th></tr></thead>
+              <tbody>
+                {p.services.flatMap((s) => s.containers.map((c) => (
+                  <tr key={c.id} className="row-link" onClick={() => nav(`/containers/${c.id}`)}>
+                    <td><b>{s.name}</b></td><td><StatusDot state={c.state} />{c.name}</td><td className="mono">{c.image}</td><td>{c.status}</td>
+                  </tr>
+                )))}
+                {p.total === 0 && <tr><td colSpan={4}><Empty title="这个项目当前没有容器">{p.managed ? "点击 Up 进行部署。" : ""}</Empty></td></tr>}
+              </tbody>
+            </table></div>
+          )}
+          {tab === "logs" && <LogViewer base={`/api/admin/compose/${name}/logs`} />}
+          {tab === "definition" && <Definition name={name} onForget={forget} />}
+        </div>
+        <AiAccessPanel resourceType="compose" resourceKey={`local/${p.name}`} resourceId={p.name} resourceLabel={p.name} />
+      </div>
+      {run && (
+        <Modal title={`docker compose ${run.verb}`} onClose={() => setRun(null)} wide foot={<button className="btn primary" onClick={() => setRun(null)}>关闭</button>}>
+          {run.err && <div className="err">{run.err}</div>}
+          {run.res && <div className="note" style={{ marginBottom: 8 }}>退出码 {run.res.exit_code} · {run.res.duration_ms} ms · <span className="mono">{run.res.command.join(" ")}</span></div>}
+          {run.res && <div className="exec-out">{run.res.output || "(无输出)"}</div>}
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function Definition({ name, onForget }: { name: string; onForget: () => void }) {
+  const [def, setDef] = useState<ComposeProject | null>(null);
+  const [yaml, setYaml] = useState("");
+  const [env, setEnv] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  useEffect(() => { get<ComposeProject>(`/api/admin/compose/${name}/definition`).then((d) => { setDef(d); setYaml(d.compose_yaml); setEnv(d.env_file); }).catch((e) => setErr(errMsg(e))); }, [name]);
+  const save = async () => {
+    setBusy(true); setErr("");
+    try { const d = await post<ComposeProject>("/api/admin/compose", { name, compose_yaml: yaml, env_file: env }); setDef(d); toast("已保存，执行 Up 或重建以应用"); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+  };
+  if (!def && !err) return <div className="empty">加载中…</div>;
+  return (
+    <div>
+      {err && <div className="err">{err}</div>}
+      {def && <p className="note">保存在 <span className="mono">{def.work_dir}</span>，更新于 {fmtTime(def.updated_at)}。</p>}
+      <div className="field"><label>compose.yaml</label><textarea value={yaml} onChange={(e) => setYaml(e.target.value)} style={{ minHeight: 320 }} spellCheck={false} /></div>
+      <div className="field"><label>.env（可选）</label><textarea value={env} onChange={(e) => setEnv(e.target.value)} style={{ minHeight: 80 }} spellCheck={false} placeholder="KEY=value" /></div>
+      <div className="actions">
+        <button className="btn primary" disabled={busy} onClick={save}>{busy ? "校验并保存中…" : "保存定义"}</button>
+        <button className="btn danger" onClick={onForget}>移除导入定义</button>
+      </div>
+    </div>
+  );
+}
+
+export function ComposeImport() {
+  const [sp] = useSearchParams();
+  const nav = useNavigate();
+  const toast = useToast();
+  const [name, setName] = useState(sp.get("name") ?? "");
+  const [yaml, setYaml] = useState("");
+  const [env, setEnv] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [hint, setHint] = useState("");
+
+  const tryHost = async () => {
+    setHint("");
+    try {
+      const r = await get<{ available: boolean; compose_yaml?: string; env_file?: string; error?: string }>(`/api/admin/compose/${name}/import-hint`);
+      if (r.available) { setYaml(r.compose_yaml ?? ""); setEnv(r.env_file ?? ""); setHint("已从主机读取原始文件，请检查后保存。"); } else setHint(`无法从主机读取：${r.error}。请手动粘贴 compose 文件。`);
+    } catch (e) { setHint(errMsg(e)); }
+  };
+  const save = async () => {
+    setBusy(true); setErr("");
+    try { await post("/api/admin/compose", { name: name.trim(), compose_yaml: yaml, env_file: env }); toast("已导入"); nav(`/compose/${name.trim()}`); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <div className="crumbs"><Link to="/compose">Compose</Link> / 导入</div>
+      <div className="page-head"><div><h1>导入 Compose 项目</h1><div className="sub">导入后 DockGate 会保存 compose 文件，并可以用固定命令执行 pull / up / recreate / down。</div></div></div>
+      <div style={{ maxWidth: 820 }}>
+        {err && <div className="err">{err}</div>}
+        <div className="field">
+          <label>项目名称</label>
+          <div className="inline">
+            <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="例如 immich" />
+            <button className="btn" disabled={!name} onClick={tryHost}>尝试从主机读取现有文件</button>
+          </div>
+          <span className="hint">对应 <span className="mono">docker compose -p &lt;name&gt;</span>。若名称与现有外部项目相同，导入后它会变成受管项目。{hint && <> {hint}</>}</span>
+        </div>
+        <div className="field"><label>compose.yaml</label><textarea value={yaml} onChange={(e) => setYaml(e.target.value)} style={{ minHeight: 320 }} spellCheck={false} placeholder={"services:\n  app:\n    image: ..."} /></div>
+        <div className="field"><label>.env（可选）</label><textarea value={env} onChange={(e) => setEnv(e.target.value)} style={{ minHeight: 80 }} spellCheck={false} placeholder="KEY=value" /></div>
+        <button className="btn primary" disabled={busy || !name || !yaml.trim()} onClick={save}>{busy ? "校验并保存中…" : "导入"}</button>
+      </div>
+    </>
+  );
+}

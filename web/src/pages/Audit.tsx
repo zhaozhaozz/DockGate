@@ -1,0 +1,83 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { get } from "../api";
+import { Badge, Empty } from "../components/Bits";
+import type { Agent, AuditEntry } from "../types";
+import { errMsg, fmtTime } from "../util";
+
+const ACTIONS = ["container.read", "container.logs", "container.stats", "container.start", "container.stop", "container.restart", "container.exec", "container.remove",
+  "compose.read", "compose.logs", "compose.start", "compose.stop", "compose.restart", "compose.pull", "compose.up", "compose.down",
+  "image.read", "image.pull", "image.remove", "invite.claim", "grant.create", "grant.revoked", "agent.create"];
+
+export function Audit() {
+  const [sp, setSp] = useSearchParams();
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [data, setData] = useState<{ entries: AuditEntry[]; total: number } | null>(null);
+  const [err, setErr] = useState("");
+  const [open, setOpen] = useState<number | null>(null);
+  const limit = 50;
+  const page = Number(sp.get("page") ?? "0");
+  const f = { agent_id: sp.get("agent_id") ?? "", resource_type: sp.get("resource_type") ?? "", action: sp.get("action") ?? "", result: sp.get("result") ?? "" };
+  const set = (k: string, v: string) => { const n = new URLSearchParams(sp); v ? n.set(k, v) : n.delete(k); n.delete("page"); setSp(n); };
+
+  const load = useCallback(() => {
+    const q = new URLSearchParams({ ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)), limit: String(limit), offset: String(page * limit) });
+    get<{ entries: AuditEntry[]; total: number }>(`/api/admin/audit?${q}`).then(setData).catch((e) => setErr(errMsg(e)));
+  }, [f.agent_id, f.resource_type, f.action, f.result, page]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { get<Agent[]>("/api/admin/agents").then(setAgents).catch(() => {}); }, []);
+
+  const pages = data ? Math.ceil(data.total / limit) : 0;
+  return (
+    <>
+      <div className="page-head">
+        <div><h1>Audit</h1><div className="sub">{data ? `${data.total} 条记录` : "加载中…"}</div></div>
+        <div className="actions">
+          <select value={f.agent_id} onChange={(e) => set("agent_id", e.target.value)}><option value="">全部 Agent</option>{agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+          <select value={f.resource_type} onChange={(e) => set("resource_type", e.target.value)}><option value="">全部资源</option><option value="container">容器</option><option value="compose">Compose</option><option value="image">镜像</option></select>
+          <select value={f.action} onChange={(e) => set("action", e.target.value)}><option value="">全部操作</option>{ACTIONS.map((a) => <option key={a}>{a}</option>)}</select>
+          <select value={f.result} onChange={(e) => set("result", e.target.value)}><option value="">全部结果</option><option value="success">成功</option><option value="denied">被拒绝</option><option value="error">失败</option></select>
+        </div>
+      </div>
+      {err && <div className="err">{err}</div>}
+      <div className="tbl-wrap">
+        <table>
+          <thead><tr><th>时间</th><th>操作者</th><th>操作</th><th>资源</th><th>结果</th><th>通道</th><th className="num">耗时</th></tr></thead>
+          <tbody>
+            {(data?.entries ?? []).map((e) => (
+              <>
+                <tr key={e.id} className="row-link" onClick={() => setOpen(open === e.id ? null : e.id)}>
+                  <td style={{ whiteSpace: "nowrap" }}>{fmtTime(e.time)}</td>
+                  <td>{e.actor_type === "admin" ? <Badge tone="teal">管理员</Badge> : <Link to={`/agents/${e.agent_id}`} onClick={(x) => x.stopPropagation()}>{e.agent_name || e.agent_id}</Link>}</td>
+                  <td className="mono">{e.action}</td>
+                  <td>{e.resource_label || <span className="note">—</span>}</td>
+                  <td>{e.result === "success" ? <Badge tone="green">成功</Badge> : e.result === "denied" ? <Badge tone="amber">拒绝</Badge> : <Badge tone="red">失败</Badge>}</td>
+                  <td>{e.channel}</td>
+                  <td className="num">{e.duration_ms} ms</td>
+                </tr>
+                {open === e.id && (
+                  <tr key={`${e.id}-d`}><td colSpan={7} style={{ background: "#fafbfd" }}>
+                    <dl className="kv">
+                      {e.error && <><dt>错误</dt><dd className="mono" style={{ color: "var(--red)" }}>{e.error}</dd></>}
+                      <dt>资源键</dt><dd className="mono">{e.resource_key || "-"}</dd>
+                      {e.grant_id && <><dt>授权</dt><dd className="mono">{e.grant_id}</dd></>}
+                      <dt>参数</dt><dd className="mono">{e.params && Object.keys(e.params).length ? JSON.stringify(e.params) : "-"}</dd>
+                    </dl>
+                  </td></tr>
+                )}
+              </>
+            ))}
+            {data && data.entries.length === 0 && <tr><td colSpan={7}><Empty title="没有匹配的记录" /></td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {pages > 1 && (
+        <div className="actions" style={{ marginTop: 12 }}>
+          <button className="btn sm" disabled={page <= 0} onClick={() => { const n = new URLSearchParams(sp); n.set("page", String(page - 1)); setSp(n); }}>上一页</button>
+          <span className="note">第 {page + 1} / {pages} 页</span>
+          <button className="btn sm" disabled={page >= pages - 1} onClick={() => { const n = new URLSearchParams(sp); n.set("page", String(page + 1)); setSp(n); }}>下一页</button>
+        </div>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,12 @@
+.git
+data
+temp
+web/node_modules
+web/dist
+web/tsconfig.tsbuildinfo
+internal/webembed/dist
+bin
+*.db
+*.db-wal
+*.db-shm
+.env

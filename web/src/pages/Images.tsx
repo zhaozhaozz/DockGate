@@ -1,0 +1,101 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { get, post } from "../api";
+import { AiAccessPanel } from "../components/AiAccessPanel";
+import { Empty } from "../components/Bits";
+import { useToast } from "../components/Toast";
+import type { ImageDetail as ID, ImageSummary } from "../types";
+import { errMsg, fmtBytes, fmtTime, shortId } from "../util";
+
+export function Images() {
+  const [items, setItems] = useState<ImageSummary[] | null>(null);
+  const [err, setErr] = useState("");
+  const [ref, setRef] = useState("");
+  const [busy, setBusy] = useState(false);
+  const nav = useNavigate();
+  const toast = useToast();
+  const load = useCallback(() => get<ImageSummary[]>("/api/admin/images").then(setItems).catch((e) => setErr(errMsg(e))), []);
+  useEffect(() => { load(); }, [load]);
+  const pull = async () => {
+    if (!ref.trim()) return;
+    setBusy(true);
+    try { const r = await post<{ status: string }>("/api/admin/images/pull", { ref: ref.trim() }); toast(`${ref}: ${r.status}`); setRef(""); load(); } catch (e) { toast(errMsg(e), "err"); } finally { setBusy(false); }
+  };
+  const total = (items ?? []).reduce((a, b) => a + b.size, 0);
+  return (
+    <>
+      <div className="page-head">
+        <div><h1>Images</h1><div className="sub">{items ? `${items.length} 个镜像，共 ${fmtBytes(total)}` : "加载中…"}</div></div>
+        <div className="actions inline">
+          <input type="text" className="mono" placeholder="nginx:1.27 或 ghcr.io/org/app:tag" value={ref} onChange={(e) => setRef(e.target.value)} onKeyDown={(e) => e.key === "Enter" && pull()} style={{ width: 280 }} />
+          <button className="btn primary" disabled={busy || !ref.trim()} onClick={pull}>{busy ? "拉取中…" : "拉取镜像"}</button>
+        </div>
+      </div>
+      {err && <div className="err">{err}</div>}
+      <div className="tbl-wrap">
+        <table>
+          <thead><tr><th>标签</th><th>ID</th><th className="num">大小</th><th className="num">容器</th><th>创建时间</th></tr></thead>
+          <tbody>
+            {(items ?? []).map((im) => (
+              <tr key={im.id} className="row-link" onClick={() => nav(`/images/${encodeURIComponent(im.id)}`)}>
+                <td className="mono">{im.repo_tags.length ? im.repo_tags.join(", ") : <span className="note">&lt;none&gt;</span>}</td>
+                <td className="mono">{shortId(im.id)}</td>
+                <td className="num">{fmtBytes(im.size)}</td>
+                <td className="num">{im.containers > 0 ? im.containers : ""}</td>
+                <td>{fmtTime(im.created)}</td>
+              </tr>
+            ))}
+            {items && items.length === 0 && <tr><td colSpan={5}><Empty title="没有本地镜像" /></td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+export function ImageDetail() {
+  const { id = "" } = useParams();
+  const nav = useNavigate();
+  const toast = useToast();
+  const [im, setIm] = useState<ID | null>(null);
+  const [err, setErr] = useState("");
+  const [repo, setRepo] = useState("");
+  useEffect(() => { get<ID>(`/api/admin/images/inspect?ref=${encodeURIComponent(id)}`).then((d) => { setIm(d); setRepo(d.repositories[0] ?? ""); }).catch((e) => setErr(errMsg(e))); }, [id]);
+  const remove = async (ref: string) => {
+    if (!confirm(`删除 ${ref}？`)) return;
+    try { const r = await post<{ result: string[] }>("/api/admin/images/remove", { ref, force: false }); toast(r.result.join("; ") || "已删除"); if (ref === im?.id || (im?.repo_tags.length ?? 0) <= 1) nav("/images"); else setIm(await get<ID>(`/api/admin/images/inspect?ref=${encodeURIComponent(id)}`)); } catch (e) { toast(errMsg(e), "err"); }
+  };
+  const familiar = (r: string) => r.replace(/^docker\.io\/library\//, "").replace(/^docker\.io\//, "");
+  if (err) return <><div className="crumbs"><Link to="/images">Images</Link></div><div className="err">{err}</div></>;
+  if (!im) return <div className="empty">加载中…</div>;
+  return (
+    <>
+      <div className="crumbs"><Link to="/images">Images</Link> / {shortId(im.id)}</div>
+      <div className="page-head">
+        <div><h1 className="mono" style={{ fontSize: 18 }}>{im.repo_tags[0] ?? shortId(im.id)}</h1><div className="sub">{fmtBytes(im.size)} · {im.os}/{im.architecture} · 创建于 {fmtTime(im.created)}</div></div>
+        <div className="actions"><button className="btn danger" onClick={() => remove(im.id)}>删除镜像</button></div>
+      </div>
+      <div className="detail">
+        <div>
+          <dl className="kv">
+            <dt>ID</dt><dd className="mono">{im.id}</dd>
+            <dt>标签</dt><dd>{im.repo_tags.length ? im.repo_tags.map((t) => <div key={t} className="mono">{t} <button className="btn link sm" onClick={() => remove(t)}>移除标签</button></div>) : "-"}</dd>
+            <dt>Digest</dt><dd>{im.repo_digests.map((d) => <div key={d} className="mono">{d}</div>)}</dd>
+            <dt>使用中的容器</dt><dd>{im.containers > 0 ? im.containers : "0"}</dd>
+            <dt>标签（labels）</dt><dd>{im.labels && Object.keys(im.labels).length ? Object.entries(im.labels).map(([k, v]) => <div key={k} className="mono">{k}={v}</div>) : "-"}</dd>
+          </dl>
+        </div>
+        <div>
+          {im.repositories.length > 1 && (
+            <div className="field"><label>授权的镜像仓库</label>
+              <select value={repo} onChange={(e) => setRepo(e.target.value)}>{im.repositories.map((r) => <option key={r} value={r}>{familiar(r)}</option>)}</select>
+              <span className="hint">镜像授权按仓库（repository）划分：Agent 可以查看、拉取和删除该仓库下的任意标签。</span>
+            </div>
+          )}
+          {repo ? <AiAccessPanel resourceType="image" resourceKey={`local/${repo}`} resourceId={repo} resourceLabel={familiar(repo)} />
+            : <div className="panel"><div className="panel-body"><Empty title="无标签镜像不能授权给 AI">镜像授权以仓库名为范围；请先给镜像打标签。</Empty></div></div>}
+        </div>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,21 @@
+# DockGate needs the Docker socket: the DockGate process itself is fully
+# privileged on this host. The UI is published on the uncommon port 27180;
+# keep it behind a reverse proxy with HTTPS and restrict who can reach it.
+# Put machine-specific values (public URL, admin token) in a .env file.
+services:
+  dockgate:
+    build: .
+    image: dockgate:latest
+    container_name: dockgate
+    restart: unless-stopped
+    ports:
+      - "${DOCKGATE_PORT:-27180}:8080"
+    environment:
+      DOCKGATE_PUBLIC_URL: ${DOCKGATE_PUBLIC_URL:-http://localhost:27180}
+      # DOCKGATE_ADMIN_TOKEN: change-me   # optional; otherwise generated on first start (see logs)
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - dockgate-data:/data
+
+volumes:
+  dockgate-data:

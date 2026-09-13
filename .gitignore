@@ -1,0 +1,27 @@
+# build outputs
+/bin/
+/dist/
+/web/dist/
+/web/node_modules/
+/internal/webembed/dist/*
+!/internal/webembed/dist/.gitkeep
+
+# runtime data (SQLite incl. WAL/SHM sidecars, managed compose files)
+/data/
+*.db
+*.db-wal
+*.db-shm
+
+# local scratch
+/temp/
+/.tmp/
+.env
+.env.local
+
+# editor / os
+.DS_Store
+.idea/
+.vscode/
+
+# build cache
+/web/tsconfig.tsbuildinfo
