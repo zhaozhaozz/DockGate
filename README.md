@@ -100,6 +100,9 @@ make dev                         # API on :8080 (data in ./data)
 cd web && npm install && npm run dev   # UI on :5173, proxied to :8080
 make test                        # go vet + go test
 ./scripts/smoke.sh               # end-to-end against the local Docker daemon (throwaway containers only)
+./scripts/e2e.sh                 # browser tests of the web UI (Playwright, web/e2e) against a throwaway instance on :27190;
+                                 # reads the local Docker daemon, never changes it; first run downloads headless Chromium
+                                 # into temp/ms-playwright; screenshots in temp/e2e/shots
 make web server                  # build UI, embed it, build bin/dockgate and bin/dockai
 scripts/ship.sh "message"        # checks + commit + docker compose up -d --build (local deployment)
 ```
