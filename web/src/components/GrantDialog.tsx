@@ -80,7 +80,7 @@ export function GrantDialog({ resourceType, resourceId, resourceLabel, onClose, 
           {mode === "temporary" && <option value="">未注册的新 Agent（兑换邀请时自动注册）</option>}
           {agents.map((a) => <option key={a.id} value={a.id} disabled={a.status !== "active"}>{a.name}{a.type ? ` · ${a.type}` : ""}{a.status !== "active" ? "（已禁用）" : ""}</option>)}
         </select>
-        <span className="hint">{agents.length === 0 ? "还没有注册的 Agent；临时授权可以让 Agent 在兑换时自行注册，长期授权必须先在 Agents 页面创建。" : "长期授权必须绑定已注册的 Agent。"}</span>
+        <span className="hint">{agents.length === 0 ? "还没有注册的 Agent；临时授权可以让 Agent 在兑换时自行注册，长期授权必须先在 Agent 页面注册。" : "长期授权必须绑定已注册的 Agent。"}</span>
       </div>
       <div className="field">
         <label>权限预设</label>

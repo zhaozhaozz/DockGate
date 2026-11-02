@@ -113,7 +113,7 @@ function ContainerForm({ mode, base, containerId }: { mode: "create" | "edit"; b
 export function ContainerCreate() {
   return (
     <>
-      <div className="crumbs"><Link to="/containers">Containers</Link> / 创建</div>
+      <div className="crumbs"><Link to="/containers">容器</Link> / 创建</div>
       <div className="page-head"><div><h1>创建容器</h1><div className="sub">相当于 docker run -d。创建后可以在容器页授权给 AI，之后用“更新重建”拉取新镜像。</div></div></div>
       <ContainerForm mode="create" />
     </>
@@ -129,12 +129,12 @@ export function ContainerEdit() {
     Promise.all([get<ContainerSpec>(`/api/admin/containers/${id}/spec`), get<ContainerDetail>(`/api/admin/containers/${id}`)])
       .then(([s, d]) => { setSpec(s); setDetail(d); }).catch((e) => setErr(errMsg(e)));
   }, [id]);
-  if (err) return <><div className="crumbs"><Link to="/containers">Containers</Link></div><div className="err">{err}</div></>;
+  if (err) return <><div className="crumbs"><Link to="/containers">容器</Link></div><div className="err">{err}</div></>;
   if (!spec || !detail) return <div className="empty">加载中…</div>;
-  if (detail.compose_project) return <><div className="crumbs"><Link to="/containers">Containers</Link> / {detail.name}</div><div className="warn">这个容器属于 Compose 项目 <Link to={`/compose/${detail.compose_project}`}>{detail.compose_project}</Link>，请在项目的 Compose 定义中修改并执行 Up。</div></>;
+  if (detail.compose_project) return <><div className="crumbs"><Link to="/containers">容器</Link> / {detail.name}</div><div className="warn">这个容器属于 Compose 项目 <Link to={`/compose/${detail.compose_project}`}>{detail.compose_project}</Link>，请在项目的 Compose 定义中修改并执行 Up。</div></>;
   return (
     <>
-      <div className="crumbs"><Link to="/containers">Containers</Link> / <Link to={`/containers/${id}`}>{detail.name}</Link> / 编辑</div>
+      <div className="crumbs"><Link to="/containers">容器</Link> / <Link to={`/containers/${id}`}>{detail.name}</Link> / 编辑</div>
       <div className="page-head"><div><h1>编辑容器 {detail.name}</h1><div className="sub">未在表单中展示的设置（标签、capabilities、资源限制等）会原样保留。</div></div></div>
       <ContainerForm mode="edit" base={spec} containerId={id} />
     </>

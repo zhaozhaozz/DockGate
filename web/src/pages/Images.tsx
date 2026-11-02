@@ -35,7 +35,7 @@ export function Images() {
   return (
     <>
       <div className="page-head">
-        <div><h1>Images</h1><div className="sub">{items ? `${items.length} 个镜像，共 ${fmtBytes(total)}` : "加载中…"}</div></div>
+        <div><h1>镜像</h1><div className="sub">{items ? `${items.length} 个镜像，共 ${fmtBytes(total)}` : "加载中…"}</div></div>
         <div className="actions inline">
           <input type="text" className="mono" placeholder="nginx:1.27 或 ghcr.io/org/app:tag" value={ref} onChange={(e) => setRef(e.target.value)} onKeyDown={(e) => e.key === "Enter" && pull()} style={{ width: 280 }} />
           <button className="btn primary" disabled={busy || !ref.trim()} onClick={pull}>{busy ? "拉取中…" : "拉取镜像"}</button>
@@ -76,11 +76,11 @@ export function ImageDetail() {
     try { const r = await post<{ result: string[] }>("/api/admin/images/remove", { ref, force: false }); toast(r.result.join("; ") || "已删除"); if (ref === im?.id || (im?.repo_tags.length ?? 0) <= 1) nav("/images"); else setIm(await get<ID>(`/api/admin/images/inspect?ref=${encodeURIComponent(id)}`)); } catch (e) { toast(errMsg(e), "err"); }
   };
   const familiar = (r: string) => r.replace(/^docker\.io\/library\//, "").replace(/^docker\.io\//, "");
-  if (err) return <><div className="crumbs"><Link to="/images">Images</Link></div><div className="err">{err}</div></>;
+  if (err) return <><div className="crumbs"><Link to="/images">镜像</Link></div><div className="err">{err}</div></>;
   if (!im) return <div className="empty">加载中…</div>;
   return (
     <>
-      <div className="crumbs"><Link to="/images">Images</Link> / {shortId(im.id)}</div>
+      <div className="crumbs"><Link to="/images">镜像</Link> / {shortId(im.id)}</div>
       <div className="page-head">
         <div><h1 className="mono" style={{ fontSize: 18 }}>{im.repo_tags[0] ?? shortId(im.id)}</h1><div className="sub">{fmtBytes(im.size)} · {im.os}/{im.architecture} · 创建于 {fmtTime(im.created)}</div></div>
         <div className="actions"><button className="btn danger" onClick={() => remove(im.id)}>删除镜像</button></div>

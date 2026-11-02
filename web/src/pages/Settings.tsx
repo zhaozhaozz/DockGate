@@ -10,7 +10,7 @@ export function Settings() {
   const url = info?.public_url ?? window.location.origin;
   return (
     <>
-      <div className="page-head"><div><h1>Settings</h1><div className="sub">运行环境与接入方式</div></div></div>
+      <div className="page-head"><div><h1>设置</h1><div className="sub">运行环境与接入方式</div></div></div>
       {err && <div className="err">{err}</div>}
       <div className="detail">
         <div>

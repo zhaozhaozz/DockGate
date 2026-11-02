@@ -86,7 +86,7 @@ export function Compose() {
   return (
     <>
       <div className="page-head">
-        <div><h1>Compose</h1><div className="sub">通过容器标签发现的项目，以及已导入 DockGate 的项目</div></div>
+        <div><h1>Compose 项目</h1><div className="sub">通过容器标签发现的项目，以及已导入 DockGate 的项目</div></div>
         <div className="actions"><Link className="btn primary" to="/compose/import">导入 Compose 项目</Link></div>
       </div>
       {err && <div className="err">{err}</div>}
@@ -145,11 +145,11 @@ export function ComposeDetail() {
     try { await del(`/api/admin/compose/${name}`); toast("已移除导入定义"); await load(); } catch (e) { toast(errMsg(e), "err"); }
   };
 
-  if (err) return <><div className="crumbs"><Link to="/compose">Compose</Link></div><div className="err">{err}</div></>;
+  if (err) return <><div className="crumbs"><Link to="/compose">Compose 项目</Link></div><div className="err">{err}</div></>;
   if (!p) return <div className="empty">加载中…</div>;
   return (
     <>
-      <div className="crumbs"><Link to="/compose">Compose</Link> / {p.name}</div>
+      <div className="crumbs"><Link to="/compose">Compose 项目</Link> / {p.name}</div>
       <div className="page-head">
         <div>
           <h1><StatusDot state={p.status} />{p.name} {p.managed ? <Badge tone="teal">已导入</Badge> : <Badge tone="grey">外部项目</Badge>}</h1>
@@ -263,7 +263,7 @@ export function ComposeImport() {
   };
   return (
     <>
-      <div className="crumbs"><Link to="/compose">Compose</Link> / 导入</div>
+      <div className="crumbs"><Link to="/compose">Compose 项目</Link> / 导入</div>
       <div className="page-head"><div><h1>导入 Compose 项目</h1><div className="sub">导入后 DockGate 会保存 compose 文件，并可以用固定命令执行 pull / up / recreate / down。</div></div></div>
       <div style={{ maxWidth: 820 }}>
         {err && <div className="err">{err}</div>}

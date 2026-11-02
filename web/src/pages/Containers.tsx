@@ -35,7 +35,7 @@ export function Containers() {
   return (
     <>
       <div className="page-head">
-        <div><h1>Containers</h1><div className="sub">{items ? `${items.length} 个容器，${running} 个运行中` : "加载中…"}</div></div>
+        <div><h1>容器</h1><div className="sub">{items ? `${items.length} 个容器，${running} 个运行中` : "加载中…"}</div></div>
         <div className="actions"><input type="text" placeholder="按名称、镜像或项目筛选" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 240 }} /><Link className="btn primary" to="/containers/new">创建容器</Link></div>
       </div>
       {err && <div className="err">{err}</div>}
@@ -89,11 +89,11 @@ export function ContainerDetail() {
     try { await del(`/api/admin/containers/${id}?force=1`); toast("已删除"); nav("/containers"); } catch (e) { toast(errMsg(e), "err"); }
   };
 
-  if (err) return <><div className="crumbs"><Link to="/containers">Containers</Link></div><div className="err">{err}</div></>;
+  if (err) return <><div className="crumbs"><Link to="/containers">容器</Link></div><div className="err">{err}</div></>;
   if (!c) return <div className="empty">加载中…</div>;
   return (
     <>
-      <div className="crumbs"><Link to="/containers">Containers</Link> / {c.name}</div>
+      <div className="crumbs"><Link to="/containers">容器</Link> / {c.name}</div>
       <div className="page-head">
         <div>
           <h1><StatusDot state={c.state} />{c.name}</h1>

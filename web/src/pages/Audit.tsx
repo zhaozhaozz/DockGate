@@ -43,7 +43,7 @@ export function Audit() {
   return (
     <>
       <div className="page-head">
-        <div><h1>Audit</h1><div className="sub">{data ? `${data.total} 条记录` : "加载中…"}</div></div>
+        <div><h1>审计</h1><div className="sub">{data ? `${data.total} 条记录` : "加载中…"}</div></div>
         <div className="actions">
           <select value={f.agent_id} onChange={(e) => set("agent_id", e.target.value)}><option value="">全部 Agent</option>{agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
           <select value={f.resource_type} onChange={(e) => set("resource_type", e.target.value)}><option value="">全部资源</option><option value="container">容器</option><option value="compose">Compose</option><option value="image">镜像</option></select>

@@ -71,7 +71,7 @@ export function Agents() {
   return (
     <>
       <div className="page-head">
-        <div><h1>Agents</h1><div className="sub">已注册的 AI 客户端。凭证证明身份，授权决定能力。</div></div>
+        <div><h1>Agent</h1><div className="sub">已注册的 AI 客户端。凭证证明身份，授权决定能力。</div></div>
         <div className="actions"><button className="btn primary" onClick={() => setCreating(true)}>注册 Agent</button></div>
       </div>
       {err && <div className="err">{err}</div>}
@@ -129,12 +129,12 @@ export function AgentDetail() {
   const label = (rt: string, act: string) => meta?.actions[rt as keyof Meta["actions"]]?.find((m) => m.action === act)?.label_zh ?? act;
   const link = (g: Grant) => g.resource_type === "container" ? `/containers/${g.resource_key.slice(6)}` : g.resource_type === "compose" ? `/compose/${g.resource_key.slice(6)}` : `/images`;
 
-  if (err) return <><div className="crumbs"><Link to="/agents">Agents</Link></div><div className="err">{err}</div></>;
+  if (err) return <><div className="crumbs"><Link to="/agents">Agent</Link></div><div className="err">{err}</div></>;
   if (!a) return <div className="empty">加载中…</div>;
   const live = grants.filter((g) => ["active", "pending", "paused"].includes(g.effective_status));
   return (
     <>
-      <div className="crumbs"><Link to="/agents">Agents</Link> / {a.name}</div>
+      <div className="crumbs"><Link to="/agents">Agent</Link> / {a.name}</div>
       <div className="page-head">
         <div><h1>{a.name} {a.status === "active" ? <Badge tone="green">启用</Badge> : <Badge tone="red">已禁用</Badge>}</h1>
           <div className="sub">{a.type || "未设置类型"} · 凭证 <span className="mono">{a.credential_prefix}…</span> · 最后访问 {timeAgo(a.last_seen_at)} · 注册于 {fmtTime(a.created_at)}{a.note && ` · ${a.note}`}</div></div>
