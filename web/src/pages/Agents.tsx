@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { del, get, loadMeta, patch, post } from "../api";
 import { Badge, Empty, GrantStatusBadge } from "../components/Bits";
@@ -124,14 +124,16 @@ export function AgentDetail() {
   const [form, setForm] = useState({ name: "", type: "", note: "" });
   const load = useCallback(() => get<{ agent: Agent; grants: Grant[] }>(`/api/admin/agents/${id}`).then((d) => { setA(d.agent); setGrants(d.grants); setForm({ name: d.agent.name, type: d.agent.type, note: d.agent.note }); }).catch((e) => setErr(errMsg(e))), [id]);
   useEffect(() => { load(); loadMeta().then(setMeta); }, [load]);
-  const gs = useSort(grants, grantColumns, null, "agent-grants");
+  // Revoked and expired grants stay folded by default, as in the AI Access panel.
+  const [showAll, setShowAll] = useState(false);
+  const live = useMemo(() => grants.filter((g) => ["active", "pending", "paused"].includes(g.effective_status)), [grants]);
+  const gs = useSort(showAll ? grants : live, grantColumns, null, "agent-grants");
   const op = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); toast(ok); load(); } catch (e) { toast(errMsg(e), "err"); } };
   const label = (rt: string, act: string) => meta?.actions[rt as keyof Meta["actions"]]?.find((m) => m.action === act)?.label_zh ?? act;
   const link = (g: Grant) => g.resource_type === "container" ? `/containers/${g.resource_key.slice(6)}` : g.resource_type === "compose" ? `/compose/${g.resource_key.slice(6)}` : `/images`;
 
   if (err) return <><div className="crumbs"><Link to="/agents">Agent</Link></div><div className="err">{err}</div></>;
   if (!a) return <div className="empty">加载中…</div>;
-  const live = grants.filter((g) => ["active", "pending", "paused"].includes(g.effective_status));
   return (
     <>
       <div className="crumbs"><Link to="/agents">Agent</Link> / {a.name}</div>
@@ -168,8 +170,10 @@ export function AgentDetail() {
               </tr>
             ))}
             {grants.length === 0 && <tr><td colSpan={5}><Empty title="这个 Agent 还没有任何授权">到容器、Compose 或镜像页面的 AI Access 面板创建授权。</Empty></td></tr>}
+            {grants.length > 0 && gs.sorted.length === 0 && <tr><td colSpan={5}><Empty title="没有有效的授权">已撤销和已过期的授权默认收起。</Empty></td></tr>}
           </tbody>
         </table></div>
+        {grants.length > live.length && <button className="btn link sm" style={{ marginTop: 10 }} onClick={() => setShowAll(!showAll)}>{showAll ? "只看有效的" : `显示 ${grants.length - live.length} 条已失效的授权`}</button>}
       </div>
       <div className="section">
         <h2>最近操作</h2>
