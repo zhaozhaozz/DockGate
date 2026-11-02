@@ -142,6 +142,8 @@ textarea { font-family: var(--mono); font-size: 12.5px; line-height: 1.45; min-h
 .checks label.risk { color: var(--red); }
 .inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .inline input[type=text] { width: auto; flex: 1; min-width: 160px; }
+.filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.filters input[type=text], .filters input[type=datetime-local], .filters select { width: auto; flex: 1; min-width: 140px; }
 
 /* ---- modal ---- */
 .modal-bg { position: fixed; inset: 0; background: rgba(20,33,61,0.45); display: flex; align-items: flex-start; justify-content: center; padding: 60px 16px; overflow-y: auto; z-index: 20; }

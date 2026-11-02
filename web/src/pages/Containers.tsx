@@ -29,7 +29,8 @@ export function Containers() {
   const nav = useNavigate();
   const load = useCallback(() => get<ContainerSummary[]>("/api/admin/containers").then(setItems).catch((e) => setErr(errMsg(e))), []);
   useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
-  const shown = (items ?? []).filter((c) => !q || c.name.includes(q) || c.image.includes(q) || (c.compose_project ?? "").includes(q));
+  const needle = q.trim().toLowerCase();
+  const shown = (items ?? []).filter((c) => !needle || [c.name, c.image, c.compose_project ?? ""].some((v) => v.toLowerCase().includes(needle)));
   const { sorted, sort, toggle } = useSort(shown, containerColumns, { key: "name", dir: "asc" }, "containers");
   const running = (items ?? []).filter((c) => c.state === "running").length;
   return (

@@ -20,6 +20,8 @@ export function Images() {
   const [items, setItems] = useState<ImageSummary[] | null>(null);
   const [err, setErr] = useState("");
   const [ref, setRef] = useState("");
+  const [q, setQ] = useState("");
+  const [hideUntagged, setHideUntagged] = useState(false);
   const [busy, setBusy] = useState(false);
   const nav = useNavigate();
   const toast = useToast();
@@ -31,7 +33,11 @@ export function Images() {
     try { const r = await post<{ status: string }>("/api/admin/images/pull", { ref: ref.trim() }); toast(`${ref}: ${r.status}`); setRef(""); load(); } catch (e) { toast(errMsg(e), "err"); } finally { setBusy(false); }
   };
   const total = (items ?? []).reduce((a, b) => a + b.size, 0);
-  const { sorted, sort, toggle } = useSort(items ?? [], imageColumns, { key: "created", dir: "desc" }, "images");
+  const untagged = (items ?? []).filter((im) => im.repo_tags.length === 0).length;
+  const needle = q.trim().toLowerCase();
+  const shown = (items ?? []).filter((im) => (!hideUntagged || im.repo_tags.length > 0)
+    && (!needle || im.repo_tags.some((t) => t.toLowerCase().includes(needle)) || shortId(im.id).includes(needle)));
+  const { sorted, sort, toggle } = useSort(shown, imageColumns, { key: "created", dir: "desc" }, "images");
   return (
     <>
       <div className="page-head">
@@ -42,6 +48,11 @@ export function Images() {
         </div>
       </div>
       {err && <div className="err">{err}</div>}
+      <div className="filters" style={{ marginBottom: 12 }}>
+        <input type="text" placeholder="按标签或 ID 筛选" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 320 }} />
+        {untagged > 0 && <label className="inline note"><input type="checkbox" checked={hideUntagged} onChange={(e) => setHideUntagged(e.target.checked)} /> 隐藏 {untagged} 个无标签镜像</label>}
+        {needle && items && <span className="note">匹配 {shown.length} 个</span>}
+      </div>
       <div className="tbl-wrap">
         <table>
           <thead><tr><Th k="tags" sort={sort} onSort={toggle}>标签</Th><Th k="id" sort={sort} onSort={toggle}>ID</Th><Th k="size" sort={sort} onSort={toggle} className="num">大小</Th><Th k="containers" sort={sort} onSort={toggle} className="num">容器</Th><Th k="created" sort={sort} onSort={toggle}>创建时间</Th></tr></thead>
@@ -55,7 +66,8 @@ export function Images() {
                 <td>{fmtTime(im.created)}</td>
               </tr>
             ))}
-            {items && items.length === 0 && <tr><td colSpan={5}><Empty title="没有本地镜像" /></td></tr>}
+            {items && items.length === 0 && <tr><td colSpan={5}><Empty title="没有本地镜像">在右上角输入镜像名拉取。</Empty></td></tr>}
+            {items && items.length > 0 && shown.length === 0 && <tr><td colSpan={5}><Empty title="没有匹配的镜像" /></td></tr>}
           </tbody>
         </table>
       </div>
