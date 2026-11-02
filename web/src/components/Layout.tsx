@@ -1,13 +1,14 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { setToken } from "../api";
 
+// [path, Chinese label (primary), English name (secondary)]
 const NAV = [
-  ["/containers", "Containers", "容器"],
-  ["/compose", "Compose", "项目"],
-  ["/images", "Images", "镜像"],
-  ["/agents", "Agents", "AI"],
-  ["/audit", "Audit", "审计"],
-  ["/settings", "Settings", "设置"],
+  ["/containers", "容器", "Containers"],
+  ["/compose", "项目", "Compose"],
+  ["/images", "镜像", "Images"],
+  ["/agents", "AI", "Agents"],
+  ["/audit", "审计", "Audit"],
+  ["/settings", "设置", "Settings"],
 ] as const;
 
 export function Logo({ size = 26 }: { size?: number }) {
@@ -25,7 +26,7 @@ export function Layout({ version, onLogout }: { version: string; onLogout: () =>
       <aside className="sidebar">
         <div className="brand"><Logo /><span>DockGate<small>Docker manager for AI agents</small></span></div>
         <nav className="nav">
-          {NAV.map(([to, label, k]) => <NavLink key={to} to={to}><span className="k">{k}</span>{label}</NavLink>)}
+          {NAV.map(([to, zh, en]) => <NavLink key={to} to={to}><span className="zh">{zh}</span><span className="en">{en}</span></NavLink>)}
         </nav>
         <div className="sidebar-foot">
           <div>v{version}</div>
