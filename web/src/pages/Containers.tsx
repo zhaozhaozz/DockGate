@@ -98,7 +98,7 @@ export function ContainerDetail() {
       <div className="page-head">
         <div>
           <h1><StatusDot state={c.state} />{c.name}</h1>
-          <div className="sub">{c.status} · <span className="mono">{c.image}</span>{c.compose_project ? <> · 属于 <Link to={`/compose/${c.compose_project}`}>{c.compose_project}</Link> / {c.compose_service}，更新请在项目页执行 Pull / Up</> : " · 独立容器"}</div>
+          <div className="sub">{c.status} · <span className="mono">{c.image}</span>{c.compose_project ? <> · 属于 <Link to={`/compose/${c.compose_project}`}>{c.compose_project}</Link> / {c.compose_service}，更新请在项目页「拉取镜像」后「部署」</> : " · 独立容器"}</div>
         </div>
         <div className="actions">
           {c.state !== "running" && <button className="btn" disabled={!!busy} onClick={() => act("start")}>启动</button>}

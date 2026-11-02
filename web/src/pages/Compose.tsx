@@ -112,7 +112,12 @@ export function Compose() {
   );
 }
 
-const VERBS: Record<string, string> = { start: "启动", stop: "停止", restart: "重启", pull: "拉取镜像", up: "部署 (up -d)", recreate: "强制重建", down: "下线 (down)" };
+const VERBS: Record<string, string> = { start: "启动", stop: "停止", restart: "重启", pull: "拉取镜像", up: "部署", recreate: "强制重建", down: "下线" };
+// Deployment verbs that remove containers ask first.
+const CONFIRM: Record<string, (name: string) => string> = {
+  recreate: (n) => `对项目 ${n} 执行强制重建（up -d --force-recreate）？所有容器会被删除并按当前定义重新创建，数据卷保留。`,
+  down: (n) => `对项目 ${n} 执行 docker compose down？所有容器会被删除，数据卷保留。`,
+};
 
 export function ComposeDetail() {
   const { name = "" } = useParams();
@@ -129,7 +134,7 @@ export function ComposeDetail() {
   const svc = useSort(rows, serviceColumns, { key: "service", dir: "asc" }, "compose-services");
 
   const act = async (verb: string) => {
-    if (verb === "down" && !confirm(`对项目 ${name} 执行 docker compose down？所有容器会被删除。`)) return;
+    if (CONFIRM[verb] && !confirm(CONFIRM[verb](name))) return;
     setBusy(verb);
     try {
       const res = await post<RunResult | ProjectView>(`/api/admin/compose/${name}/${verb}`);
@@ -161,10 +166,11 @@ export function ComposeDetail() {
           <button className="btn" disabled={!!busy} onClick={() => act("restart")}>{busy === "restart" ? "重启中…" : "重启"}</button>
           {p.managed ? (
             <>
-              <button className="btn" disabled={!!busy} onClick={() => act("pull")}>{busy === "pull" ? "拉取中…" : "Pull"}</button>
-              <button className="btn primary" disabled={!!busy} onClick={() => act("up")}>{busy === "up" ? "部署中…" : "Up"}</button>
-              <button className="btn" disabled={!!busy} onClick={() => act("recreate")}>重建</button>
-              <button className="btn danger" disabled={!!busy} onClick={() => act("down")}>Down</button>
+              <span className="act-sep" aria-hidden="true" />
+              <button className="btn" disabled={!!busy} onClick={() => act("pull")} title="docker compose pull">{busy === "pull" ? "拉取中…" : "拉取镜像"}</button>
+              <button className="btn primary" disabled={!!busy} onClick={() => act("up")} title="docker compose up -d：按定义创建或更新容器">{busy === "up" ? "部署中…" : "部署"}</button>
+              <button className="btn" disabled={!!busy} onClick={() => act("recreate")} title="docker compose up -d --force-recreate">{busy === "recreate" ? "重建中…" : "强制重建"}</button>
+              <button className="btn danger" disabled={!!busy} onClick={() => act("down")} title="docker compose down">{busy === "down" ? "下线中…" : "下线"}</button>
             </>
           ) : <Link className="btn" to={`/compose/import?name=${encodeURIComponent(p.name)}`}>导入以启用部署操作</Link>}
         </div>
@@ -191,7 +197,7 @@ export function ComposeDetail() {
                       {open[c.id] && c.detail && <tr><td colSpan={5} style={{ background: "#fafbfd" }}><ContainerDetailRows d={c.detail} /></td></tr>}
                     </Fragment>
                   ))}
-                  {p.total === 0 && <tr><td colSpan={5}><Empty title="这个项目当前没有容器">{p.managed ? "点击 Up 进行部署。" : ""}</Empty></td></tr>}
+                  {p.total === 0 && <tr><td colSpan={5}><Empty title="这个项目当前没有容器">{p.managed ? "点击「部署」创建容器。" : ""}</Empty></td></tr>}
                 </tbody>
               </table></div>
             </>
@@ -222,7 +228,7 @@ function Definition({ name, onForget }: { name: string; onForget: () => void }) 
   useEffect(() => { get<ComposeProject>(`/api/admin/compose/${name}/definition`).then((d) => { setDef(d); setYaml(d.compose_yaml); setEnv(d.env_file); }).catch((e) => setErr(errMsg(e))); }, [name]);
   const save = async () => {
     setBusy(true); setErr("");
-    try { const d = await post<ComposeProject>("/api/admin/compose", { name, compose_yaml: yaml, env_file: env }); setDef(d); toast("已保存，执行 Up 或重建以应用"); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+    try { const d = await post<ComposeProject>("/api/admin/compose", { name, compose_yaml: yaml, env_file: env }); setDef(d); toast("已保存，执行「部署」或「强制重建」以应用"); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   };
   if (!def && !err) return <div className="empty">加载中…</div>;
   return (

@@ -131,7 +131,7 @@ export function ContainerEdit() {
   }, [id]);
   if (err) return <><div className="crumbs"><Link to="/containers">容器</Link></div><div className="err">{err}</div></>;
   if (!spec || !detail) return <div className="empty">加载中…</div>;
-  if (detail.compose_project) return <><div className="crumbs"><Link to="/containers">容器</Link> / {detail.name}</div><div className="warn">这个容器属于 Compose 项目 <Link to={`/compose/${detail.compose_project}`}>{detail.compose_project}</Link>，请在项目的 Compose 定义中修改并执行 Up。</div></>;
+  if (detail.compose_project) return <><div className="crumbs"><Link to="/containers">容器</Link> / {detail.name}</div><div className="warn">这个容器属于 Compose 项目 <Link to={`/compose/${detail.compose_project}`}>{detail.compose_project}</Link>，请在项目的 Compose 定义中修改后执行「部署」。</div></>;
   return (
     <>
       <div className="crumbs"><Link to="/containers">容器</Link> / <Link to={`/containers/${id}`}>{detail.name}</Link> / 编辑</div>

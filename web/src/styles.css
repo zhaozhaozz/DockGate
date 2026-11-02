@@ -70,6 +70,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .crumbs a { color: var(--muted); }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .actions select { width: auto; }
+.act-sep { width: 1px; align-self: stretch; background: var(--line); margin: 2px 4px; }
 /* Inside tables the action column must stay a real table cell (display: flex
    would break the row's vertical alignment), so buttons are spaced by margin. */
 td.actions { display: table-cell; white-space: nowrap; text-align: right; vertical-align: middle; }
