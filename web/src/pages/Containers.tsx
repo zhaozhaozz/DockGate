@@ -6,6 +6,7 @@ import { Badge, Empty, StatusDot, Tabs } from "../components/Bits";
 import { LogViewer } from "../components/LogViewer";
 import { stateRank, Th, useSort } from "../components/Sort";
 import { useToast } from "../components/Toast";
+import { useConfirm } from "../components/Confirm";
 import type { ContainerDetail as CD, ContainerStats, ContainerSummary, ExecResult, RecreateOutput } from "../types";
 import { errMsg, fmtBytes, fmtTime, mountLabel, portLabels, shortId } from "../util";
 
@@ -65,6 +66,7 @@ export function ContainerDetail() {
   const { id = "" } = useParams();
   const nav = useNavigate();
   const toast = useToast();
+  const confirm = useConfirm();
   const [c, setC] = useState<CD | null>(null);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState<"logs" | "stats" | "exec" | "info">("logs");
@@ -77,7 +79,7 @@ export function ContainerDetail() {
     try { await post(`/api/admin/containers/${id}/${verb}`); toast(`已${{ start: "启动", stop: "停止", restart: "重启" }[verb]}`); await load(); } catch (e) { toast(errMsg(e), "err"); } finally { setBusy(""); }
   };
   const recreate = async () => {
-    if (!c || !confirm(`更新 ${c.name}？会拉取最新镜像并用相同配置重建容器（新的容器 ID，数据卷和 AI 授权会保留）。`)) return;
+    if (!c || !(await confirm({ title: `更新重建 ${c.name}？`, body: "会拉取最新镜像并用相同配置重建容器：容器 ID 会变，数据卷和 AI 授权保留。", confirmLabel: "更新重建" }))) return;
     setBusy("recreate");
     try {
       const out = await post<RecreateOutput>(`/api/admin/containers/${id}/recreate`, { pull: true });
@@ -86,7 +88,7 @@ export function ContainerDetail() {
     } catch (e) { toast(errMsg(e), "err"); } finally { setBusy(""); }
   };
   const remove = async () => {
-    if (!c || !confirm(`删除容器 ${c.name}？此操作不可撤销，相关 AI 授权会同时失效。`)) return;
+    if (!c || !(await confirm({ title: `删除容器 ${c.name}？`, body: "此操作不可撤销，相关 AI 授权会同时失效。", confirmLabel: "删除", danger: true }))) return;
     try { await del(`/api/admin/containers/${id}?force=1`); toast("已删除"); nav("/containers"); } catch (e) { toast(errMsg(e), "err"); }
   };
 

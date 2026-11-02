@@ -9,6 +9,7 @@ import { LogViewer } from "../components/LogViewer";
 import { Modal } from "../components/Modal";
 import { stateRank, Th, useSort } from "../components/Sort";
 import { useToast } from "../components/Toast";
+import { useConfirm, type ConfirmOptions } from "../components/Confirm";
 import type { ComposeProject, ProjectView, RunResult } from "../types";
 import { errMsg, fmtTime, mountLabel, portLabels } from "../util";
 
@@ -114,14 +115,15 @@ export function Compose() {
 
 const VERBS: Record<string, string> = { start: "启动", stop: "停止", restart: "重启", pull: "拉取镜像", up: "部署", recreate: "强制重建", down: "下线" };
 // Deployment verbs that remove containers ask first.
-const CONFIRM: Record<string, (name: string) => string> = {
-  recreate: (n) => `对项目 ${n} 执行强制重建（up -d --force-recreate）？所有容器会被删除并按当前定义重新创建，数据卷保留。`,
-  down: (n) => `对项目 ${n} 执行 docker compose down？所有容器会被删除，数据卷保留。`,
+const CONFIRM: Record<string, (name: string) => ConfirmOptions> = {
+  recreate: (n) => ({ title: `强制重建项目 ${n}？`, body: "执行 docker compose up -d --force-recreate：所有容器会被删除并按当前定义重新创建，数据卷保留。", confirmLabel: "强制重建", danger: true }),
+  down: (n) => ({ title: `下线项目 ${n}？`, body: "执行 docker compose down：所有容器和项目网络会被删除，数据卷保留。", confirmLabel: "下线", danger: true }),
 };
 
 export function ComposeDetail() {
   const { name = "" } = useParams();
   const toast = useToast();
+  const confirm = useConfirm();
   const [p, setP] = useState<ProjectView | null>(null);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState<"services" | "logs" | "definition">("services");
@@ -134,7 +136,7 @@ export function ComposeDetail() {
   const svc = useSort(rows, serviceColumns, { key: "service", dir: "asc" }, "compose-services");
 
   const act = async (verb: string) => {
-    if (CONFIRM[verb] && !confirm(CONFIRM[verb](name))) return;
+    if (CONFIRM[verb] && !(await confirm(CONFIRM[verb](name)))) return;
     setBusy(verb);
     try {
       const res = await post<RunResult | ProjectView>(`/api/admin/compose/${name}/${verb}`);
@@ -146,7 +148,7 @@ export function ComposeDetail() {
     } finally { setBusy(""); }
   };
   const forget = async () => {
-    if (!confirm(`移除 ${name} 的导入定义？运行中的容器不受影响，但无法再从 DockGate 执行 pull/up/down。`)) return;
+    if (!(await confirm({ title: `移除 ${name} 的导入定义？`, body: "运行中的容器不受影响，但之后无法再从 DockGate 拉取镜像、部署或下线。", confirmLabel: "移除", danger: true }))) return;
     try { await del(`/api/admin/compose/${name}`); toast("已移除导入定义"); await load(); } catch (e) { toast(errMsg(e), "err"); }
   };
 

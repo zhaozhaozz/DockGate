@@ -5,6 +5,7 @@ import { Badge, Empty, GrantStatusBadge } from "../components/Bits";
 import { Modal } from "../components/Modal";
 import { Th, useSort } from "../components/Sort";
 import { useToast } from "../components/Toast";
+import { useConfirm } from "../components/Confirm";
 import type { Agent, Grant, Meta } from "../types";
 import { copy, errMsg, fmtTime, remaining, timeAgo } from "../util";
 
@@ -115,6 +116,7 @@ export function AgentDetail() {
   const { id = "" } = useParams();
   const nav = useNavigate();
   const toast = useToast();
+  const confirm = useConfirm();
   const [a, setA] = useState<Agent | null>(null);
   const [grants, setGrants] = useState<Grant[]>([]);
   const [err, setErr] = useState("");
@@ -143,11 +145,11 @@ export function AgentDetail() {
         <div className="actions">
           <button className="btn" onClick={() => setEditing(true)}>编辑</button>
           {a.status === "active"
-            ? <button className="btn" onClick={() => { if (confirm("禁用后该 Agent 的所有请求会立即被拒绝。继续？")) op(() => patch(`/api/admin/agents/${id}`, { status: "disabled" }), "已禁用"); }}>禁用</button>
+            ? <button className="btn" onClick={async () => { if (await confirm({ title: `禁用 ${a.name}？`, body: "该 Agent 的所有请求会立即被拒绝；授权不会删除，重新启用后恢复。", confirmLabel: "禁用", danger: true })) op(() => patch(`/api/admin/agents/${id}`, { status: "disabled" }), "已禁用"); }}>禁用</button>
             : <button className="btn" onClick={() => op(() => patch(`/api/admin/agents/${id}`, { status: "active" }), "已启用")}>启用</button>}
-          <button className="btn danger" disabled={live.length === 0} title={live.length === 0 ? "没有有效的授权" : undefined} onClick={() => { if (confirm(`撤销 ${a.name} 的全部 ${live.length} 条有效授权？Agent 的下一次请求会立即被拒绝。`)) op(() => post(`/api/admin/agents/${id}/revoke-all`), "已撤销全部授权"); }}>撤销全部授权</button>
-          <button className="btn" onClick={async () => { if (!confirm("重新生成凭证会让旧凭证立即失效，需要更新 Agent 端配置。继续？")) return; try { const r = await post<{ credential: string }>(`/api/admin/agents/${id}/rotate`); setRotated(r.credential); load(); } catch (e) { toast(errMsg(e), "err"); } }}>重新生成凭证</button>
-          <button className="btn danger" onClick={() => { if (confirm(`删除 Agent ${a.name} 及其全部授权？`)) op(async () => { await del(`/api/admin/agents/${id}`); nav("/agents"); }, "已删除"); }}>删除</button>
+          <button className="btn danger" disabled={live.length === 0} title={live.length === 0 ? "没有有效的授权" : undefined} onClick={async () => { if (await confirm({ title: `撤销 ${a.name} 的全部授权？`, body: `${live.length} 条有效授权会被撤销，Agent 的下一次请求会立即被拒绝。`, confirmLabel: "全部撤销", danger: true })) op(() => post(`/api/admin/agents/${id}/revoke-all`), "已撤销全部授权"); }}>撤销全部授权</button>
+          <button className="btn" onClick={async () => { if (!(await confirm({ title: "重新生成凭证？", body: "旧凭证立即失效，需要把新凭证更新到 Agent 端的配置里。", confirmLabel: "重新生成", danger: true }))) return; try { const r = await post<{ credential: string }>(`/api/admin/agents/${id}/rotate`); setRotated(r.credential); load(); } catch (e) { toast(errMsg(e), "err"); } }}>重新生成凭证</button>
+          <button className="btn danger" onClick={async () => { if (await confirm({ title: `删除 Agent ${a.name}？`, body: "它的全部授权会一起删除，凭证立即失效。", confirmLabel: "删除", danger: true })) op(async () => { await del(`/api/admin/agents/${id}`); nav("/agents"); }, "已删除"); }}>删除</button>
         </div>
       </div>
       <div className="section">
@@ -164,7 +166,7 @@ export function AgentDetail() {
                 <td className="actions">
                   {g.effective_status === "active" && <button className="btn sm" onClick={() => op(() => post(`/api/admin/grants/${g.id}/pause`), "已暂停")}>暂停</button>}
                   {g.effective_status === "paused" && <button className="btn sm" onClick={() => op(() => post(`/api/admin/grants/${g.id}/resume`), "已恢复")}>恢复</button>}
-                  {["active", "pending", "paused"].includes(g.effective_status) && <button className="btn sm danger" onClick={() => { if (confirm(`撤销对 ${g.resource_label} 的这条授权？Agent 的下一次请求会立即被拒绝。`)) op(() => post(`/api/admin/grants/${g.id}/revoke`), "已撤销"); }}>撤销</button>}
+                  {["active", "pending", "paused"].includes(g.effective_status) && <button className="btn sm danger" onClick={async () => { if (await confirm({ title: `撤销对 ${g.resource_label} 的授权？`, body: "Agent 的下一次请求会立即被拒绝。", confirmLabel: "撤销", danger: true })) op(() => post(`/api/admin/grants/${g.id}/revoke`), "已撤销"); }}>撤销</button>}
                   {["revoked", "expired"].includes(g.effective_status) && <button className="btn sm" onClick={() => op(() => del(`/api/admin/grants/${g.id}`), "已删除")}>删除记录</button>}
                 </td>
               </tr>

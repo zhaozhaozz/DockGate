@@ -5,6 +5,7 @@ import { AiAccessPanel } from "../components/AiAccessPanel";
 import { Empty } from "../components/Bits";
 import { Th, useSort } from "../components/Sort";
 import { useToast } from "../components/Toast";
+import { useConfirm } from "../components/Confirm";
 import type { ImageDetail as ID, ImageSummary } from "../types";
 import { errMsg, fmtBytes, fmtTime, shortId } from "../util";
 
@@ -79,12 +80,16 @@ export function ImageDetail() {
   const { id = "" } = useParams();
   const nav = useNavigate();
   const toast = useToast();
+  const confirm = useConfirm();
   const [im, setIm] = useState<ID | null>(null);
   const [err, setErr] = useState("");
   const [repo, setRepo] = useState("");
   useEffect(() => { get<ID>(`/api/admin/images/inspect?ref=${encodeURIComponent(id)}`).then((d) => { setIm(d); setRepo(d.repositories[0] ?? ""); }).catch((e) => setErr(errMsg(e))); }, [id]);
   const remove = async (ref: string) => {
-    if (!confirm(`删除 ${ref}？`)) return;
+    const whole = ref === im?.id;
+    if (!(await confirm(whole
+      ? { title: `删除镜像 ${shortId(ref)}？`, body: "镜像会从本机删除；有容器（包括已停止的）在使用时会删除失败。", confirmLabel: "删除镜像", danger: true }
+      : { title: `移除标签 ${ref}？`, body: "只移除这个标签；如果它是镜像的最后一个标签，镜像本身也会被删除。", confirmLabel: "移除标签", danger: true }))) return;
     try { const r = await post<{ result: string[] }>("/api/admin/images/remove", { ref, force: false }); toast(r.result.join("; ") || "已删除"); if (ref === im?.id || (im?.repo_tags.length ?? 0) <= 1) nav("/images"); else setIm(await get<ID>(`/api/admin/images/inspect?ref=${encodeURIComponent(id)}`)); } catch (e) { toast(errMsg(e), "err"); }
   };
   const familiar = (r: string) => r.replace(/^docker\.io\/library\//, "").replace(/^docker\.io\//, "");

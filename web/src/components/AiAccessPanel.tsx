@@ -8,6 +8,7 @@ import { GrantDialog } from "./GrantDialog";
 import { Modal } from "./Modal";
 import { Ticket } from "./Ticket";
 import { useToast } from "./Toast";
+import { useConfirm } from "./Confirm";
 
 type Props = { resourceType: ResourceType; resourceKey: string; resourceId: string; resourceLabel: string };
 
@@ -20,6 +21,7 @@ export function AiAccessPanel({ resourceType, resourceKey, resourceId, resourceL
   const [reinvite, setReinvite] = useState<GrantWithInvite | null>(null);
   const [showAll, setShowAll] = useState(false);
   const toast = useToast();
+  const confirm = useConfirm();
 
   const load = useCallback(() => {
     get<Grant[]>(`/api/admin/grants?resource_type=${resourceType}&resource_key=${encodeURIComponent(resourceKey)}`).then(setGrants).catch((e) => toast(errMsg(e), "err"));
@@ -62,7 +64,7 @@ export function AiAccessPanel({ resourceType, resourceKey, resourceId, resourceL
               {g.effective_status === "active" && <button className="btn sm" onClick={() => op(() => post(`/api/admin/grants/${g.id}/pause`), "已暂停")}>暂停</button>}
               {g.effective_status === "paused" && <button className="btn sm" onClick={() => op(() => post(`/api/admin/grants/${g.id}/resume`), "已恢复")}>恢复</button>}
               {g.effective_status === "pending" && <button className="btn sm" onClick={async () => { try { setReinvite(await post<GrantWithInvite>(`/api/admin/grants/${g.id}/reinvite`)); load(); } catch (e) { toast(errMsg(e), "err"); } }}>重新生成邀请</button>}
-              {["active", "pending", "paused"].includes(g.effective_status) && <button className="btn sm danger" onClick={() => { if (confirm(`撤销 ${g.agent_name || "该"} 的这条授权？Agent 的下一次请求会立即被拒绝。`)) op(() => post(`/api/admin/grants/${g.id}/revoke`), "已撤销"); }}>撤销</button>}
+              {["active", "pending", "paused"].includes(g.effective_status) && <button className="btn sm danger" onClick={async () => { if (await confirm({ title: `撤销 ${g.agent_name || "待注册 Agent"} 的这条授权？`, body: "Agent 的下一次请求会立即被拒绝。", confirmLabel: "撤销", danger: true })) op(() => post(`/api/admin/grants/${g.id}/revoke`), "已撤销"); }}>撤销</button>}
               {["revoked", "expired"].includes(g.effective_status) && <button className="btn sm" onClick={() => op(() => del(`/api/admin/grants/${g.id}`), "已删除")}>删除记录</button>}
             </div>
           </div>
