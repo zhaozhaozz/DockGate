@@ -78,7 +78,7 @@ export function AiAccessPanel({ resourceType, resourceKey, resourceId, resourceL
   );
 }
 
-function EditGrant({ grant, meta, onClose }: { grant: Grant; meta: ActionMeta[]; onClose: () => void }) {
+export function EditGrant({ grant, meta, onClose }: { grant: Grant; meta: ActionMeta[]; onClose: () => void }) {
   const [actions, setActions] = useState<Set<string>>(new Set(grant.actions));
   const [note, setNote] = useState(grant.note);
   const [err, setErr] = useState("");

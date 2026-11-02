@@ -4,8 +4,8 @@ export function StatusDot({ state }: { state: string }) {
   return <span className={`dot ${state}`} title={state} />;
 }
 
-export function Badge({ tone, children }: { tone?: "green" | "amber" | "red" | "grey" | "teal"; children: ReactNode }) {
-  return <span className={`badge ${tone ?? ""}`}>{children}</span>;
+export function Badge({ tone, children, title }: { tone?: "green" | "amber" | "red" | "grey" | "teal"; children: ReactNode; title?: string }) {
+  return <span className={`badge ${tone ?? ""}`} title={title}>{children}</span>;
 }
 
 export function GrantStatusBadge({ status }: { status: string }) {

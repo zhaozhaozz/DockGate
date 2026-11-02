@@ -7,7 +7,7 @@ import { Th, useSort } from "../components/Sort";
 import { useToast } from "../components/Toast";
 import { useConfirm } from "../components/Confirm";
 import type { Agent, Grant, Meta } from "../types";
-import { copy, errMsg, fmtTime, remaining, timeAgo } from "../util";
+import { copy, errMsg, fmtTime, grantResourceLink, remaining, timeAgo } from "../util";
 
 const TYPES = ["claude-code", "codex", "opencode", "cursor", "gemini-cli", "other"];
 
@@ -132,7 +132,6 @@ export function AgentDetail() {
   const gs = useSort(showAll ? grants : live, grantColumns, null, "agent-grants");
   const op = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); toast(ok); load(); } catch (e) { toast(errMsg(e), "err"); } };
   const label = (rt: string, act: string) => meta?.actions[rt as keyof Meta["actions"]]?.find((m) => m.action === act)?.label_zh ?? act;
-  const link = (g: Grant) => g.resource_type === "container" ? `/containers/${g.resource_key.slice(6)}` : g.resource_type === "compose" ? `/compose/${g.resource_key.slice(6)}` : `/images`;
 
   if (err) return <><div className="crumbs"><Link to="/agents">Agent</Link></div><div className="err">{err}</div></>;
   if (!a) return <div className="empty">加载中…</div>;
@@ -159,7 +158,7 @@ export function AgentDetail() {
           <tbody>
             {gs.sorted.map((g) => (
               <tr key={g.id}>
-                <td><Badge>{{ container: "容器", compose: "Compose", image: "镜像" }[g.resource_type]}</Badge> <Link to={link(g)}>{g.resource_label}</Link>{g.note && <div className="note">{g.note}</div>}</td>
+                <td><Badge>{{ container: "容器", compose: "Compose", image: "镜像" }[g.resource_type]}</Badge> <Link to={grantResourceLink(g)}>{g.resource_label}</Link>{g.note && <div className="note">{g.note}</div>}</td>
                 <td>{g.actions.map((x) => label(g.resource_type, x)).join("、")}</td>
                 <td>{g.mode === "persistent" ? "长期" : `临时 · ${g.effective_status === "active" ? remaining(g.expires_at) : `${Math.round(g.duration_seconds / 60)} 分钟`}`}</td>
                 <td><GrantStatusBadge status={g.effective_status} /></td>

@@ -7,6 +7,7 @@ const NAV = [
   ["/compose", "项目", "Compose"],
   ["/images", "镜像", "Images"],
   ["/agents", "Agent", "Agents"],
+  ["/grants", "授权", "Grants"],
   ["/audit", "审计", "Audit"],
   ["/settings", "设置", "Settings"],
 ] as const;

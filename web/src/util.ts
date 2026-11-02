@@ -96,3 +96,13 @@ export function parsePortLine(line: string): { host_ip?: string; host_port: numb
   if (parts.length === 2) return { host_port: num(parts[0]), container_port: num(parts[1]), protocol };
   return { host_ip: parts.slice(0, -2).join(":").replace(/^\[|\]$/g, ""), host_port: num(parts[parts.length - 2]), container_port: num(parts[parts.length - 1]), protocol };
 }
+
+// grantResourceLink is the page of the resource a grant covers. Grant keys are
+// "<host>/<container id | project | repository>"; image grants cover a whole
+// repository, which has no page of its own, so they open the filtered image list.
+export function grantResourceLink(g: { resource_type: string; resource_key: string; resource_label: string }): string {
+  const name = g.resource_key.slice(g.resource_key.indexOf("/") + 1);
+  if (g.resource_type === "container") return `/containers/${name}`;
+  if (g.resource_type === "compose") return `/compose/${encodeURIComponent(name)}`;
+  return `/images?q=${encodeURIComponent(g.resource_label)}`;
+}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { get, post } from "../api";
 import { AiAccessPanel } from "../components/AiAccessPanel";
 import { Empty } from "../components/Bits";
@@ -21,7 +21,8 @@ export function Images() {
   const [items, setItems] = useState<ImageSummary[] | null>(null);
   const [err, setErr] = useState("");
   const [ref, setRef] = useState("");
-  const [q, setQ] = useState("");
+  const [sp] = useSearchParams();
+  const [q, setQ] = useState(sp.get("q") ?? "");
   const [hideUntagged, setHideUntagged] = useState(false);
   const [busy, setBusy] = useState(false);
   const nav = useNavigate();
