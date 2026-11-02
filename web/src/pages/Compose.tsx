@@ -12,7 +12,7 @@ import { stateRank, Th, useSort } from "../components/Sort";
 import { useToast } from "../components/Toast";
 import { useConfirm, type ConfirmOptions } from "../components/Confirm";
 import type { ComposeProject, ProjectView, RunResult } from "../types";
-import { errMsg, fmtTime, mountLabel, portLabels } from "../util";
+import { errMsg, fmtTime, imageLabel, mountLabel, portLabels } from "../util";
 
 // projectPorts lists a project's published ports once each, across services.
 const projectPorts = (p: ProjectView): string[] => {
@@ -197,7 +197,7 @@ export function ComposeDetail() {
                       <tr className="row-link" onClick={() => setOpen((o) => ({ ...o, [c.id]: !o[c.id] }))} title="点击展开详情">
                         <td><b>{service}</b></td>
                         <td><StatusDot state={c.state} /><Link to={`/containers/${c.id}`} onClick={(e) => e.stopPropagation()}>{c.name}</Link></td>
-                        <td className="mono">{c.image}</td>
+                        <td className="mono" title={c.image}>{imageLabel(c.image)}</td>
                         <td className="mono">{portLabels(c.ports, true).join(", ") || <span className="note">{c.ports.length ? `${portLabels(c.ports).length} 个未发布` : "—"}</span>}</td>
                         <td>{c.status}{c.detail?.mounts.length ? <span className="note"> · {c.detail.mounts.length} 个挂载</span> : null}</td>
                       </tr>

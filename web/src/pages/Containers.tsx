@@ -9,7 +9,7 @@ import { stateRank, Th, useSort } from "../components/Sort";
 import { useToast } from "../components/Toast";
 import { useConfirm } from "../components/Confirm";
 import type { ContainerDetail as CD, ContainerStats, ContainerSummary, ExecResult, RecreateOutput } from "../types";
-import { errMsg, fmtBytes, fmtTime, mountLabel, portLabels, shortId } from "../util";
+import { errMsg, fmtBytes, fmtTime, imageLabel, mountLabel, portLabels, shortId } from "../util";
 
 const containerColumns = {
   name: (c: ContainerSummary) => c.name,
@@ -52,7 +52,7 @@ export function Containers() {
             {sorted.map((c) => (
               <tr key={c.id} className="row-link" onClick={() => nav(`/containers/${c.id}`)}>
                 <td><StatusDot state={c.state} /><b>{c.name}</b>{c.health && <> <Badge tone={c.health === "healthy" ? "green" : "amber"}>{c.health}</Badge></>}</td>
-                <td className="mono">{c.image}</td>
+                <td className="mono" title={c.image}>{imageLabel(c.image)}</td>
                 <td>{c.compose_project ? <Link to={`/compose/${c.compose_project}`} onClick={(e) => e.stopPropagation()}>{c.compose_project}</Link> : <span className="note">独立容器</span>}</td>
                 <td className="mono">{ports(c.ports)}</td>
                 <td><GrantCount grants={grantsOf(c)} /></td>
@@ -105,7 +105,7 @@ export function ContainerDetail() {
       <div className="page-head">
         <div>
           <h1><StatusDot state={c.state} />{c.name}</h1>
-          <div className="sub">{c.status} · <span className="mono">{c.image}</span>{c.compose_project ? <> · 属于 <Link to={`/compose/${c.compose_project}`}>{c.compose_project}</Link> / {c.compose_service}，更新请在项目页「拉取镜像」后「部署」</> : " · 独立容器"}</div>
+          <div className="sub">{c.status} · <span className="mono" title={c.image}>{imageLabel(c.image)}</span>{c.compose_project ? <> · 属于 <Link to={`/compose/${c.compose_project}`}>{c.compose_project}</Link> / {c.compose_service}，更新请在项目页「拉取镜像」后「部署」</> : " · 独立容器"}</div>
         </div>
         <div className="actions">
           {c.state !== "running" && <button className="btn" disabled={!!busy} onClick={() => act("start")}>启动</button>}

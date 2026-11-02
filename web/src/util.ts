@@ -29,6 +29,9 @@ export function remaining(s?: string): string {
   return `剩余 ${Math.floor(diff / 86400)} 天`;
 }
 export function shortId(id: string): string { return id.replace(/^sha256:/, "").slice(0, 12); }
+// imageLabel shows a container's image; a bare image ID (built or untagged
+// images report "sha256:<64 hex>") is cut to the short form used by docker ps.
+export function imageLabel(image: string): string { return /^sha256:[0-9a-f]{64}$/.test(image) ? `sha256:${shortId(image)}` : image; }
 export async function copy(text: string): Promise<boolean> {
   try { await navigator.clipboard.writeText(text); return true; } catch {
     const ta = document.createElement("textarea");

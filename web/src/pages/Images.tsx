@@ -67,11 +67,11 @@ export function Images() {
             {sorted.map((im) => (
               <tr key={im.id} className="row-link" onClick={() => nav(`/images/${encodeURIComponent(im.id)}`)}>
                 <td className="mono">{im.repo_tags.length ? im.repo_tags.join(", ") : <span className="note">&lt;none&gt;</span>}</td>
-                <td className="mono">{shortId(im.id)}</td>
+                <td className="mono nowrap">{shortId(im.id)}</td>
                 <td className="num">{fmtBytes(im.size)}</td>
                 <td className="num">{im.containers > 0 ? im.containers : ""}</td>
                 <td><GrantCount grants={grantsOf(im)} /></td>
-                <td>{fmtTime(im.created)}</td>
+                <td className="nowrap">{fmtTime(im.created)}</td>
               </tr>
             ))}
             {items && items.length === 0 && <tr><td colSpan={6}><Empty title="没有本地镜像">在右上角输入镜像名拉取。</Empty></td></tr>}
