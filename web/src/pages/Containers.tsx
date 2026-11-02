@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { del, get, post } from "../api";
 import { AiAccessPanel } from "../components/AiAccessPanel";
 import { Badge, Empty, StatusDot, Tabs } from "../components/Bits";
 import { LogViewer } from "../components/LogViewer";
+import { GrantCount, useLiveGrants } from "../components/GrantCount";
 import { stateRank, Th, useSort } from "../components/Sort";
 import { useToast } from "../components/Toast";
 import { useConfirm } from "../components/Confirm";
@@ -28,11 +29,14 @@ export function Containers() {
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
   const nav = useNavigate();
+  const grants = useLiveGrants();
+  const grantsOf = (c: ContainerSummary) => grants.get(`container:local/${c.id}`);
   const load = useCallback(() => get<ContainerSummary[]>("/api/admin/containers").then(setItems).catch((e) => setErr(errMsg(e))), []);
   useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
   const needle = q.trim().toLowerCase();
   const shown = (items ?? []).filter((c) => !needle || [c.name, c.image, c.compose_project ?? ""].some((v) => v.toLowerCase().includes(needle)));
-  const { sorted, sort, toggle } = useSort(shown, containerColumns, { key: "name", dir: "asc" }, "containers");
+  const columns = useMemo(() => ({ ...containerColumns, ai: (c: ContainerSummary) => grantsOf(c)?.length ?? 0 }), [grants]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { sorted, sort, toggle } = useSort(shown, columns, { key: "name", dir: "asc" }, "containers");
   const running = (items ?? []).filter((c) => c.state === "running").length;
   return (
     <>
@@ -43,7 +47,7 @@ export function Containers() {
       {err && <div className="err">{err}</div>}
       <div className="tbl-wrap">
         <table>
-          <thead><tr><Th k="name" sort={sort} onSort={toggle}>名称</Th><Th k="image" sort={sort} onSort={toggle}>镜像</Th><Th k="project" sort={sort} onSort={toggle}>Compose 项目</Th><Th k="ports" sort={sort} onSort={toggle}>端口</Th><Th k="state" sort={sort} onSort={toggle}>状态</Th></tr></thead>
+          <thead><tr><Th k="name" sort={sort} onSort={toggle}>名称</Th><Th k="image" sort={sort} onSort={toggle}>镜像</Th><Th k="project" sort={sort} onSort={toggle}>Compose 项目</Th><Th k="ports" sort={sort} onSort={toggle}>端口</Th><Th k="ai" sort={sort} onSort={toggle}>AI 授权</Th><Th k="state" sort={sort} onSort={toggle}>状态</Th></tr></thead>
           <tbody>
             {sorted.map((c) => (
               <tr key={c.id} className="row-link" onClick={() => nav(`/containers/${c.id}`)}>
@@ -51,10 +55,11 @@ export function Containers() {
                 <td className="mono">{c.image}</td>
                 <td>{c.compose_project ? <Link to={`/compose/${c.compose_project}`} onClick={(e) => e.stopPropagation()}>{c.compose_project}</Link> : <span className="note">独立容器</span>}</td>
                 <td className="mono">{ports(c.ports)}</td>
+                <td><GrantCount grants={grantsOf(c)} /></td>
                 <td>{c.status}</td>
               </tr>
             ))}
-            {items && shown.length === 0 && <tr><td colSpan={5}><Empty title="没有匹配的容器" /></td></tr>}
+            {items && shown.length === 0 && <tr><td colSpan={6}><Empty title="没有匹配的容器" /></td></tr>}
           </tbody>
         </table>
       </div>

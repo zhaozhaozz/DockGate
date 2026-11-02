@@ -7,6 +7,7 @@ import type { ContainerDetail, ServiceView } from "../types";
 import { fmtTime as fmtT } from "../util";
 import { LogViewer } from "../components/LogViewer";
 import { Modal } from "../components/Modal";
+import { GrantCount, useLiveGrants } from "../components/GrantCount";
 import { stateRank, Th, useSort } from "../components/Sort";
 import { useToast } from "../components/Toast";
 import { useConfirm, type ConfirmOptions } from "../components/Confirm";
@@ -81,9 +82,12 @@ export function Compose() {
   const [items, setItems] = useState<ProjectView[] | null>(null);
   const [err, setErr] = useState("");
   const nav = useNavigate();
+  const grants = useLiveGrants();
+  const grantsOf = (p: ProjectView) => grants.get(`compose:local/${p.name}`);
   const load = useCallback(() => get<ProjectView[]>("/api/admin/compose").then(setItems).catch((e) => setErr(errMsg(e))), []);
   useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
-  const { sorted, sort, toggle } = useSort(items ?? [], projectColumns, { key: "name", dir: "asc" }, "compose");
+  const columns = useMemo(() => ({ ...projectColumns, ai: (p: ProjectView) => grantsOf(p)?.length ?? 0 }), [grants]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { sorted, sort, toggle } = useSort(items ?? [], columns, { key: "name", dir: "asc" }, "compose");
   return (
     <>
       <div className="page-head">
@@ -93,7 +97,7 @@ export function Compose() {
       {err && <div className="err">{err}</div>}
       <div className="tbl-wrap">
         <table>
-          <thead><tr><Th k="name" sort={sort} onSort={toggle}>项目</Th><Th k="services" sort={sort} onSort={toggle}>服务</Th><Th k="running" sort={sort} onSort={toggle} className="num">容器</Th><Th k="ports" sort={sort} onSort={toggle}>已发布端口</Th><Th k="managed" sort={sort} onSort={toggle}>管理方式</Th><Th k="status" sort={sort} onSort={toggle}>状态</Th></tr></thead>
+          <thead><tr><Th k="name" sort={sort} onSort={toggle}>项目</Th><Th k="services" sort={sort} onSort={toggle}>服务</Th><Th k="running" sort={sort} onSort={toggle} className="num">容器</Th><Th k="ports" sort={sort} onSort={toggle}>已发布端口</Th><Th k="managed" sort={sort} onSort={toggle}>管理方式</Th><Th k="ai" sort={sort} onSort={toggle}>AI 授权</Th><Th k="status" sort={sort} onSort={toggle}>状态</Th></tr></thead>
           <tbody>
             {sorted.map((p) => (
               <tr key={p.name} className="row-link" onClick={() => nav(`/compose/${p.name}`)}>
@@ -102,10 +106,11 @@ export function Compose() {
                 <td className="num">{p.running} / {p.total}</td>
                 <td className="mono">{projectPorts(p).join(", ") || <span className="note">—</span>}</td>
                 <td>{p.managed ? <Badge tone="teal">已导入</Badge> : <Badge tone="grey">外部</Badge>}</td>
+                <td><GrantCount grants={grantsOf(p)} /></td>
                 <td style={{ whiteSpace: "nowrap" }}>{{ running: "全部运行", partial: "部分运行", stopped: "已停止", empty: "无容器" }[p.status] ?? p.status}</td>
               </tr>
             ))}
-            {items && items.length === 0 && <tr><td colSpan={6}><Empty title="没有 Compose 项目">用 docker compose 启动的项目会自动出现在这里。</Empty></td></tr>}
+            {items && items.length === 0 && <tr><td colSpan={7}><Empty title="没有 Compose 项目">用 docker compose 启动的项目会自动出现在这里。</Empty></td></tr>}
           </tbody>
         </table>
       </div>

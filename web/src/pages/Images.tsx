@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { get, post } from "../api";
 import { AiAccessPanel } from "../components/AiAccessPanel";
 import { Empty } from "../components/Bits";
+import { GrantCount, useLiveGrants } from "../components/GrantCount";
 import { Th, useSort } from "../components/Sort";
 import { useToast } from "../components/Toast";
 import { useConfirm } from "../components/Confirm";
@@ -23,6 +24,9 @@ export function Images() {
   const [ref, setRef] = useState("");
   const [sp] = useSearchParams();
   const [q, setQ] = useState(sp.get("q") ?? "");
+  const grants = useLiveGrants();
+  // Image grants cover a repository; an image lists every repository it is tagged in.
+  const grantsOf = (im: ImageSummary) => im.repositories.flatMap((r) => grants.get(`image:local/${r}`) ?? []);
   const [hideUntagged, setHideUntagged] = useState(false);
   const [busy, setBusy] = useState(false);
   const nav = useNavigate();
@@ -39,7 +43,8 @@ export function Images() {
   const needle = q.trim().toLowerCase();
   const shown = (items ?? []).filter((im) => (!hideUntagged || im.repo_tags.length > 0)
     && (!needle || im.repo_tags.some((t) => t.toLowerCase().includes(needle)) || shortId(im.id).includes(needle)));
-  const { sorted, sort, toggle } = useSort(shown, imageColumns, { key: "created", dir: "desc" }, "images");
+  const columns = useMemo(() => ({ ...imageColumns, ai: (im: ImageSummary) => grantsOf(im).length }), [grants]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { sorted, sort, toggle } = useSort(shown, columns, { key: "created", dir: "desc" }, "images");
   return (
     <>
       <div className="page-head">
@@ -57,7 +62,7 @@ export function Images() {
       </div>
       <div className="tbl-wrap">
         <table>
-          <thead><tr><Th k="tags" sort={sort} onSort={toggle}>标签</Th><Th k="id" sort={sort} onSort={toggle}>ID</Th><Th k="size" sort={sort} onSort={toggle} className="num">大小</Th><Th k="containers" sort={sort} onSort={toggle} className="num">容器</Th><Th k="created" sort={sort} onSort={toggle}>创建时间</Th></tr></thead>
+          <thead><tr><Th k="tags" sort={sort} onSort={toggle}>标签</Th><Th k="id" sort={sort} onSort={toggle}>ID</Th><Th k="size" sort={sort} onSort={toggle} className="num">大小</Th><Th k="containers" sort={sort} onSort={toggle} className="num">容器</Th><Th k="ai" sort={sort} onSort={toggle}>AI 授权</Th><Th k="created" sort={sort} onSort={toggle}>创建时间</Th></tr></thead>
           <tbody>
             {sorted.map((im) => (
               <tr key={im.id} className="row-link" onClick={() => nav(`/images/${encodeURIComponent(im.id)}`)}>
@@ -65,11 +70,12 @@ export function Images() {
                 <td className="mono">{shortId(im.id)}</td>
                 <td className="num">{fmtBytes(im.size)}</td>
                 <td className="num">{im.containers > 0 ? im.containers : ""}</td>
+                <td><GrantCount grants={grantsOf(im)} /></td>
                 <td>{fmtTime(im.created)}</td>
               </tr>
             ))}
-            {items && items.length === 0 && <tr><td colSpan={5}><Empty title="没有本地镜像">在右上角输入镜像名拉取。</Empty></td></tr>}
-            {items && items.length > 0 && shown.length === 0 && <tr><td colSpan={5}><Empty title="没有匹配的镜像" /></td></tr>}
+            {items && items.length === 0 && <tr><td colSpan={6}><Empty title="没有本地镜像">在右上角输入镜像名拉取。</Empty></td></tr>}
+            {items && items.length > 0 && shown.length === 0 && <tr><td colSpan={6}><Empty title="没有匹配的镜像" /></td></tr>}
           </tbody>
         </table>
       </div>
