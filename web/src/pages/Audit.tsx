@@ -1,19 +1,12 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { get, loadMeta } from "../api";
+import { auditLabels } from "../audit";
 import { Badge, Empty } from "../components/Bits";
 import { Th, useSort } from "../components/Sort";
 import type { Agent, AuditEntry, Meta } from "../types";
 import { errMsg, fmtTime } from "../util";
 
-// Names of audited actions that are not resource actions in /api/meta
-// (admin-only operations, grant lifecycle, agent management).
-const EXTRA_LABEL: Record<string, string> = {
-  "container.create": "创建容器", "container.recreate": "更新重建", "compose.save": "保存 Compose 定义", "compose.forget": "移除导入定义",
-  "grant.create": "创建授权", "grant.update": "修改授权", "grant.paused": "暂停授权", "grant.active": "恢复授权", "grant.revoked": "撤销授权",
-  "grant.reinvite": "重新生成邀请", "grant.delete": "删除授权记录", "invite.claim": "兑换邀请",
-  "agent.create": "注册 Agent", "agent.update": "修改 Agent", "agent.delete": "删除 Agent", "agent.revoke_all": "撤销全部授权", "agent.rotate_credential": "重新生成凭证",
-};
 const GROUPS: [string, string][] = [["container.", "容器"], ["compose.", "Compose"], ["image.", "镜像"], ["grant.", "授权"], ["invite.", "授权"], ["agent.", "Agent"]];
 const CHANNEL_LABEL: Record<string, string> = { web: "管理界面", rest: "REST", mcp: "MCP" };
 
@@ -47,8 +40,7 @@ export function Audit() {
   useEffect(() => { get<Agent[]>("/api/admin/agents").then(setAgents).catch(() => {}); loadMeta().then(setMeta).catch(() => {}); }, []);
 
   // Action labels: resource actions from /api/meta, the rest from EXTRA_LABEL.
-  const labels: Record<string, string> = { ...EXTRA_LABEL };
-  for (const list of Object.values(meta?.actions ?? {})) for (const m of list) labels[m.action] = m.label_zh;
+  const labels = auditLabels(meta);
   const actionGroups = GROUPS.reduce<Record<string, string[]>>((acc, [prefix, group]) => {
     const keys = Object.keys(labels).filter((k) => k.startsWith(prefix)).sort();
     acc[group] = [...(acc[group] ?? []), ...keys];

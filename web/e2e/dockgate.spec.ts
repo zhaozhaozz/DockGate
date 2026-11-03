@@ -7,6 +7,8 @@ test.describe.configure({ mode: "serial" });
 test.beforeEach(async ({ page }) => { await login(page); });
 
 const AGENT = "e2e-agent";
+let credential = "";
+let activityCount = 0;
 
 // firstContainer opens the first container of the list and returns its name;
 // the spec is skipped on a host without containers.
@@ -45,18 +47,22 @@ test("register an agent and keep its credential", async ({ page }) => {
   await dlg.getByRole("button", { name: "创建并生成凭证" }).click();
   const done = page.getByRole("dialog", { name: `已注册：${AGENT}` });
   await expect(done).toContainText("凭证只显示这一次");
+  credential = (await done.locator(".snippet").first().innerText()).trim();
   await done.getByRole("button", { name: "我已保存凭证" }).click();
   await expect(page.locator("tbody tr", { hasText: AGENT })).toBeVisible();
 });
 
 test("grant a container, see it in the list and on the grants page, revoke it", async ({ page }) => {
   const name = await firstContainer(page);
+  const containerID = page.url().split("/containers/")[1];
   await page.getByRole("button", { name: "+ 创建 AI 授权" }).click();
   const dlg = page.getByRole("dialog", { name: `授权给 AI：容器 ${name}` });
   await expect(dlg.locator("select").first()).toHaveValue(/.+/); // the registered agent is preselected
   await dlg.getByRole("button", { name: "创建授权并生成邀请" }).click();
   const ticket = page.getByRole("dialog", { name: "授权已创建" });
   await expect(ticket.locator(".ticket .sentence")).toContainText("/invite/");
+  const invite = (await ticket.locator(".ticket .sentence").innerText()).match(/https?:\/\/\S+\/invite\/iv_[A-Za-z0-9_-]+/)?.[0];
+  expect(invite).toBeTruthy();
   await shot(page, "grant-ticket");
   await ticket.getByRole("button", { name: "完成" }).click();
   await expect(page.locator(".panel .grant")).toContainText("待兑换");
@@ -73,6 +79,16 @@ test("grant a container, see it in the list and on the grants page, revoke it", 
   await expect(grant).toContainText(AGENT);
   await expect(grant).toContainText("待兑换");
   await shot(page, "grants-overview");
+  // Only read Docker resources. These real calls also populate the agent's
+  // own audit trail; admin actions belong to the admin, not this agent.
+  const headers = { Authorization: `Bearer ${credential}` };
+  const claim = await page.request.post("/api/agent/invites/claim", { headers, data: { invite } });
+  expect(claim.ok(), await claim.text()).toBeTruthy();
+  for (let i = 0; i < 12; i++) {
+    const read = await page.request.get(`/api/agent/containers/${containerID}`, { headers });
+    expect(read.ok(), await read.text()).toBeTruthy();
+    activityCount++;
+  }
   await grant.getByRole("button", { name: "撤销" }).click();
   const confirm = page.getByRole("dialog", { name: `撤销对 ${name} 的授权？` });
   await expect(confirm.getByRole("button", { name: "撤销" })).toHaveClass(/danger/);
@@ -87,6 +103,15 @@ test("agent page: disable asks first, delete removes the agent", async ({ page }
   await page.goto("/agents");
   await page.locator("tbody tr", { hasText: AGENT }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(AGENT);
+  const recent = page.getByRole("region", { name: "最近操作" });
+  if (activityCount > 0) {
+    await expect(recent.locator("tbody tr")).toHaveCount(10);
+    await expect(recent).toContainText("查看状态");
+  } else {
+    await expect(recent).toContainText("这个 Agent 还没有操作记录");
+  }
+  const audit = recent.getByRole("link", { name: "在审计日志中查看该 Agent 的全部操作" });
+  await expect(audit).toHaveAttribute("href", /\/audit\?agent_id=ag_/);
   await shot(page, "agent-detail");
   await page.getByRole("button", { name: "禁用" }).click();
   const disable = page.getByRole("dialog", { name: `禁用 ${AGENT}？` });

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { del, get, loadMeta, patch, post } from "../api";
+import { auditLabels } from "../audit";
 import { Badge, Empty, GrantStatusBadge } from "../components/Bits";
 import { Modal } from "../components/Modal";
 import { Th, useSort } from "../components/Sort";
 import { useToast } from "../components/Toast";
 import { useConfirm } from "../components/Confirm";
-import type { Agent, Grant, Meta } from "../types";
+import type { Agent, AuditEntry, Grant, Meta } from "../types";
 import { copy, errMsg, fmtTime, grantResourceLink, remaining, timeAgo } from "../util";
 
 const TYPES = ["claude-code", "codex", "opencode", "cursor", "gemini-cli", "other"];
@@ -119,12 +120,17 @@ export function AgentDetail() {
   const confirm = useConfirm();
   const [a, setA] = useState<Agent | null>(null);
   const [grants, setGrants] = useState<Grant[]>([]);
+  const [recent, setRecent] = useState<AuditEntry[] | null>(null);
+  const [auditError, setAuditError] = useState("");
   const [err, setErr] = useState("");
   const [rotated, setRotated] = useState<string | null>(null);
   const [meta, setMeta] = useState<Meta | null>(null);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ name: "", type: "", note: "" });
-  const load = useCallback(() => get<{ agent: Agent; grants: Grant[] }>(`/api/admin/agents/${id}`).then((d) => { setA(d.agent); setGrants(d.grants); setForm({ name: d.agent.name, type: d.agent.type, note: d.agent.note }); }).catch((e) => setErr(errMsg(e))), [id]);
+  const load = useCallback(() => {
+    get<{ agent: Agent; grants: Grant[] }>(`/api/admin/agents/${id}`).then((d) => { setA(d.agent); setGrants(d.grants); setForm({ name: d.agent.name, type: d.agent.type, note: d.agent.note }); }).catch((e) => setErr(errMsg(e)));
+    get<{ entries: AuditEntry[] }>(`/api/admin/audit?${new URLSearchParams({ agent_id: id, limit: "10" })}`).then((d) => { setRecent(d.entries); setAuditError(""); }).catch((e) => setAuditError(errMsg(e)));
+  }, [id]);
   useEffect(() => { load(); loadMeta().then(setMeta); }, [load]);
   // Revoked and expired grants stay folded by default, as in the AI Access panel.
   const [showAll, setShowAll] = useState(false);
@@ -132,6 +138,8 @@ export function AgentDetail() {
   const gs = useSort(showAll ? grants : live, grantColumns, null, "agent-grants");
   const op = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); toast(ok); load(); } catch (e) { toast(errMsg(e), "err"); } };
   const label = (rt: string, act: string) => meta?.actions[rt as keyof Meta["actions"]]?.find((m) => m.action === act)?.label_zh ?? act;
+
+  const recentLabels = auditLabels(meta);
 
   if (err) return <><div className="crumbs"><Link to="/agents">Agent</Link></div><div className="err">{err}</div></>;
   if (!a) return <div className="empty">加载中…</div>;
@@ -176,10 +184,21 @@ export function AgentDetail() {
         </table></div>
         {grants.length > live.length && <button className="btn link sm" style={{ marginTop: 10 }} onClick={() => setShowAll(!showAll)}>{showAll ? "只看有效的" : `显示 ${grants.length - live.length} 条已失效的授权`}</button>}
       </div>
-      <div className="section">
+      <section className="section" aria-label="最近操作">
         <h2>最近操作</h2>
-        <p className="note"><Link to={`/audit?agent_id=${a.id}`}>在审计日志中查看该 Agent 的全部操作</Link></p>
-      </div>
+        {auditError ? <div className="err">{auditError}</div> : recent === null ? <div className="empty">加载中…</div> : recent.length === 0 ? <Empty title="这个 Agent 还没有操作记录" /> : (
+          <div className="tbl-wrap"><table>
+            <thead><tr><th>时间</th><th>操作</th><th>资源</th><th>结果</th></tr></thead>
+            <tbody>{recent.map((e) => <tr key={e.id}>
+              <td>{fmtTime(e.time)}</td>
+              <td>{recentLabels[e.action] ?? e.action}<div className="note mono">{e.action}</div></td>
+              <td>{e.resource_label || "—"}</td>
+              <td>{e.result === "success" ? <Badge tone="green">成功</Badge> : e.result === "denied" ? <Badge tone="amber">拒绝</Badge> : <Badge tone="red">失败</Badge>}{e.error && <div className="note">{e.error}</div>}</td>
+            </tr>)}</tbody>
+          </table></div>
+        )}
+        <p className="note">最近 10 条。<Link to={`/audit?agent_id=${a.id}`}>在审计日志中查看该 Agent 的全部操作</Link></p>
+      </section>
       {rotated && <Modal title="新的凭证" onClose={() => setRotated(null)} wide foot={<button className="btn primary" onClick={() => setRotated(null)}>我已保存凭证</button>}><CredentialBox credential={rotated} publicUrl={meta?.public_url ?? window.location.origin} /></Modal>}
       {editing && (
         <Modal title="编辑 Agent" onClose={() => setEditing(false)} foot={<><button className="btn" onClick={() => setEditing(false)}>取消</button><button className="btn primary" onClick={() => op(async () => { await patch(`/api/admin/agents/${id}`, form); setEditing(false); }, "已保存")}>保存</button></>}>
