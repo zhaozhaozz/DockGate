@@ -29,13 +29,22 @@ export function Audit() {
   const [meta, setMeta] = useState<Meta | null>(null);
   const limit = 50;
   const page = Number(sp.get("page") ?? "0");
-  const f = { agent_id: sp.get("agent_id") ?? "", resource_type: sp.get("resource_type") ?? "", action: sp.get("action") ?? "", result: sp.get("result") ?? "" };
+  const f = { agent_id: sp.get("agent_id") ?? "", resource_type: sp.get("resource_type") ?? "", action: sp.get("action") ?? "", result: sp.get("result") ?? "", from: sp.get("from") ?? "", to: sp.get("to") ?? "" };
   const set = (k: string, v: string) => { const n = new URLSearchParams(sp); v ? n.set(k, v) : n.delete(k); n.delete("page"); setSp(n); };
 
   const load = useCallback(() => {
+    setErr("");
     const q = new URLSearchParams({ ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)), limit: String(limit), offset: String(page * limit) });
+    // datetime-local uses the browser's timezone; the API expects RFC3339.
+    for (const key of ["from", "to"] as const) {
+      if (!f[key]) continue;
+      const value = new Date(f[key]);
+      if (Number.isNaN(value.getTime())) { setErr("请输入有效的起始时间和截止时间"); setData(null); return; }
+      q.set(key, value.toISOString());
+    }
+    if (f.from && f.to && q.get("from")! > q.get("to")!) { setErr("起始时间不能晚于截止时间"); setData(null); return; }
     get<{ entries: AuditEntry[]; total: number }>(`/api/admin/audit?${q}`).then(setData).catch((e) => setErr(errMsg(e)));
-  }, [f.agent_id, f.resource_type, f.action, f.result, page]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [f.agent_id, f.resource_type, f.action, f.result, f.from, f.to, page]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [load]);
   useEffect(() => { get<Agent[]>("/api/admin/agents").then(setAgents).catch(() => {}); loadMeta().then(setMeta).catch(() => {}); }, []);
 
@@ -58,6 +67,8 @@ export function Audit() {
           <select value={f.resource_type} onChange={(e) => set("resource_type", e.target.value)}><option value="">全部资源</option><option value="container">容器</option><option value="compose">Compose</option><option value="image">镜像</option></select>
           <select value={f.action} onChange={(e) => set("action", e.target.value)}><option value="">全部操作</option>{Object.entries(actionGroups).map(([g, keys]) => <optgroup key={g} label={g}>{keys.map((a) => <option key={a} value={a}>{labels[a]} · {a}</option>)}</optgroup>)}</select>
           <select value={f.result} onChange={(e) => set("result", e.target.value)}><option value="">全部结果</option><option value="success">成功</option><option value="denied">被拒绝</option><option value="error">失败</option></select>
+          <input type="datetime-local" aria-label="起始时间" title="起始时间" value={f.from} onChange={(e) => set("from", e.target.value)} />
+          <input type="datetime-local" aria-label="截止时间" title="截止时间" value={f.to} onChange={(e) => set("to", e.target.value)} />
         </div>
       </div>
       {err && <div className="err">{err}</div>}

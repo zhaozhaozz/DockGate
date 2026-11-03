@@ -37,6 +37,8 @@ The compose file publishes the UI on port 27180 (override with `DOCKGATE_PORT`) 
 2. Open a container, Compose project or image and use the **AI Access** panel → **创建 AI 授权**: pick the agent, a permission preset (只读 / 运行 / 完整管理), optionally high-risk actions (exec, remove, down), and a validity (10 min / 1 h / 24 h / 7 d / 长期).
 3. Copy the generated sentence to the agent.
 
+Container and Compose pages show readable state and health badges, with Docker's original status in the tooltip. An agent's detail page shows its 10 most recent operations and links to the full audit log. Audit filters include the agent, resource type, action, result and a start/end time range.
+
 Environment variables:
 
 | Variable | Default | Meaning |
