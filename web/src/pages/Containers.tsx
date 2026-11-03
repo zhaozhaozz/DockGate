@@ -4,6 +4,7 @@ import { del, get, post } from "../api";
 import { AiAccessPanel } from "../components/AiAccessPanel";
 import { Badge, Empty, StatusDot, Tabs } from "../components/Bits";
 import { LogViewer } from "../components/LogViewer";
+import { ContainerHealthBadge, ContainerStateBadge } from "../components/ContainerStatus";
 import { GrantCount, useLiveGrants } from "../components/GrantCount";
 import { stateRank, Th, useSort } from "../components/Sort";
 import { useToast } from "../components/Toast";
@@ -51,12 +52,12 @@ export function Containers() {
           <tbody>
             {sorted.map((c) => (
               <tr key={c.id} className="row-link" onClick={() => nav(`/containers/${c.id}`)}>
-                <td><StatusDot state={c.state} /><b>{c.name}</b>{c.health && <> <Badge tone={c.health === "healthy" ? "green" : "amber"}>{c.health}</Badge></>}</td>
+                <td><StatusDot state={c.state} /><b>{c.name}</b>{c.health && <> <ContainerHealthBadge health={c.health} /></>}</td>
                 <td className="mono" title={c.image}>{imageLabel(c.image)}</td>
                 <td>{c.compose_project ? <Link to={`/compose/${c.compose_project}`} onClick={(e) => e.stopPropagation()}>{c.compose_project}</Link> : <span className="note">独立容器</span>}</td>
                 <td className="mono">{ports(c.ports)}</td>
                 <td><GrantCount grants={grantsOf(c)} /></td>
-                <td>{c.status}</td>
+                <td><ContainerStateBadge state={c.state} status={c.status} /></td>
               </tr>
             ))}
             {items && shown.length === 0 && <tr><td colSpan={6}><Empty title="没有匹配的容器" /></td></tr>}
@@ -105,7 +106,7 @@ export function ContainerDetail() {
       <div className="page-head">
         <div>
           <h1><StatusDot state={c.state} />{c.name}</h1>
-          <div className="sub">{c.status} · <span className="mono" title={c.image}>{imageLabel(c.image)}</span>{c.compose_project ? <> · 属于 <Link to={`/compose/${c.compose_project}`}>{c.compose_project}</Link> / {c.compose_service}，更新请在项目页「拉取镜像」后「部署」</> : " · 独立容器"}</div>
+          <div className="sub"><ContainerStateBadge state={c.state} status={c.status} /> <ContainerHealthBadge health={c.health} /> · <span className="mono" title={c.image}>{imageLabel(c.image)}</span>{c.compose_project ? <> · 属于 <Link to={`/compose/${c.compose_project}`}>{c.compose_project}</Link> / {c.compose_service}，更新请在项目页「拉取镜像」后「部署」</> : " · 独立容器"}</div>
         </div>
         <div className="actions">
           {c.state !== "running" && <button className="btn" disabled={!!busy} onClick={() => act("start")}>启动</button>}

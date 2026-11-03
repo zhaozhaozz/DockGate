@@ -6,6 +6,7 @@ import { Badge, Empty, StatusDot, Tabs } from "../components/Bits";
 import type { ContainerDetail, ServiceView } from "../types";
 import { fmtTime as fmtT } from "../util";
 import { LogViewer } from "../components/LogViewer";
+import { ContainerHealthBadge, ContainerStateBadge } from "../components/ContainerStatus";
 import { Modal } from "../components/Modal";
 import { GrantCount, useLiveGrants } from "../components/GrantCount";
 import { stateRank, Th, useSort } from "../components/Sort";
@@ -69,7 +70,7 @@ function ContainerDetailRows({ d }: { d: ContainerDetail }) {
       <dt>容器 ID</dt><dd className="mono">{d.id.slice(0, 12)} <Link to={`/containers/${d.id}`}>打开容器页</Link></dd>
       <dt>命令</dt><dd className="mono">{d.command || "-"}</dd>
       <dt>重启策略</dt><dd>{d.restart_policy || "no"} <span className="note">· 已重启 {d.restart_count} 次</span></dd>
-      <dt>启动时间</dt><dd>{fmtT(d.started_at)}{d.health && <> · <Badge tone={d.health === "healthy" ? "green" : "amber"}>{d.health}</Badge></>}</dd>
+      <dt>启动时间</dt><dd>{fmtT(d.started_at)}{d.health && <> · <ContainerHealthBadge health={d.health} /></>}</dd>
       <dt>端口</dt><dd className="mono">{d.ports.length ? portLabels(d.ports).join(", ") : "-"}</dd>
       <dt>网络</dt><dd>{d.networks.length ? d.networks.map((n) => <div key={n.name}>{n.name} <span className="mono">{n.ip_address}</span>{n.aliases?.length ? <span className="note"> · {n.aliases.join(", ")}</span> : null}</div>) : "-"}</dd>
       <dt>挂载</dt><dd>{d.mounts.length ? d.mounts.map((m, i) => <div key={i} className="mono">{mountLabel(m)}</div>) : "-"}</dd>
@@ -199,7 +200,7 @@ export function ComposeDetail() {
                         <td><StatusDot state={c.state} /><Link to={`/containers/${c.id}`} onClick={(e) => e.stopPropagation()}>{c.name}</Link></td>
                         <td className="mono" title={c.image}>{imageLabel(c.image)}</td>
                         <td className="mono">{portLabels(c.ports, true).join(", ") || <span className="note">{c.ports.length ? `${portLabels(c.ports).length} 个未发布` : "—"}</span>}</td>
-                        <td>{c.status}{c.detail?.mounts.length ? <span className="note"> · {c.detail.mounts.length} 个挂载</span> : null}</td>
+                        <td><ContainerStateBadge state={c.state} status={c.status} /> <ContainerHealthBadge health={c.health} />{c.detail?.mounts.length ? <span className="note"> · {c.detail.mounts.length} 个挂载</span> : null}</td>
                       </tr>
                       {open[c.id] && c.detail && <tr><td colSpan={5} style={{ background: "#fafbfd" }}><ContainerDetailRows d={c.detail} /></td></tr>}
                     </Fragment>

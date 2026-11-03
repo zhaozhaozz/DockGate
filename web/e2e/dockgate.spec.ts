@@ -108,6 +108,20 @@ test("image list filters by tag and takes the filter from the URL", async ({ pag
   await expect(filter).toHaveValue("zz-from-url");
 });
 
+test("container state and health badges use Chinese labels and retain Docker details", async ({ page }) => {
+  const states = { running: "运行中", exited: "已退出", restarting: "重启中", paused: "已暂停", created: "已创建", removing: "删除中", dead: "异常" };
+  const containers = Object.keys(states).map((state) => ({ id: `status-${state}`, name: `status-${state}`, state, status: `Docker status: ${state}`, health: state === "running" ? "healthy" : undefined, image: "example:latest", image_id: "test", created: "2026-11-03T00:00:00Z", ports: [] }));
+  await page.route("**/api/admin/containers", (route) => route.fulfill({ json: containers }));
+  await page.goto("/containers");
+  for (const [state, label] of Object.entries(states)) {
+    const row = page.locator("tbody tr", { hasText: `status-${state}` });
+    await expect(row.locator("td").last()).toHaveText(label);
+    await expect(row.getByTitle(`Docker status: ${state}`, { exact: true })).toHaveText(label);
+  }
+  await expect(page.getByTitle("healthy", { exact: true })).toHaveText("健康");
+  await shot(page, "container-state-labels");
+});
+
 test("compose project actions are labelled in Chinese", async ({ page }) => {
   await page.goto("/compose");
   await page.waitForLoadState("networkidle");
