@@ -127,17 +127,17 @@ func (s *Service) containerLifecycle(ctx context.Context, p Principal, id string
 	if err != nil {
 		return nil, err
 	}
-	if action == model.ContainerRemove {
-		return d, nil
-	}
-	after, err := s.docker.InspectContainer(ctx, d.ID)
-	if err != nil {
-		return d, nil
+	// Removal has no post-operation inspect; other actions can race with an
+	// external removal. Both fallback paths must keep the same redaction.
+	if action != model.ContainerRemove {
+		if after, err := s.docker.InspectContainer(ctx, d.ID); err == nil {
+			d = after
+		}
 	}
 	if !p.Admin {
-		return after.Redact(), nil
+		return d.Redact(), nil
 	}
-	return after, nil
+	return d, nil
 }
 
 func (s *Service) StartContainer(ctx context.Context, p Principal, id string) (*docker.ContainerDetail, error) {
