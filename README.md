@@ -101,6 +101,7 @@ Invites: one-time, hashed at rest, 10 minutes by default, optionally bound to on
 make dev                         # API on :8080 (data in ./data)
 cd web && npm install && npm run dev   # UI on :5173, proxied to :8080
 make test                        # go vet + go test
+python3 scripts/test_ship.py      # delivery failure and version checks, without changing Git or Docker
 ./scripts/smoke.sh               # end-to-end against the local Docker daemon (throwaway containers only)
 ./scripts/e2e.sh                 # browser tests of the web UI (Playwright, web/e2e) against a throwaway instance on :27190;
                                  # reads the local Docker daemon, never changes it; first run downloads headless Chromium
